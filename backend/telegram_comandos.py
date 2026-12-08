@@ -313,12 +313,17 @@ def tratar_comando(chat_id: int, texto: str) -> None:
 
 # ── Botões (callback_query) ────────────────────────────────────────────────────
 
+# ação → função(user, chat_id, message_id, alvo) que devolve o aviso curto. callback_data: "ação:alvo", até 64 bytes.
+BOTOES = {}
+
 def _acao_botao(chat_id: int, message_id, dados: str) -> str:
     """Executa o botão e devolve o aviso curto. Regra de outra pessoa dá o mesmo 404 de uma inexistente."""
     user = _usuario(chat_id)
     if not user:
         return MSG_VINCULE
     acao, _, alvo = dados.partition(":")
+    if acao in BOTOES:
+        return BOTOES[acao](user, chat_id, message_id, alvo)
     try:
         rule_id = UUID(alvo)
     except ValueError:
