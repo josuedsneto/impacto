@@ -53,7 +53,8 @@ AJUDA = (
     "/briefing: envia o resumo do mercado agora\n"
     "/menu: mostra os botões de atalho\n"
     "/semana: resumo da semana: mercado, posição e quanto falta fixar\n"
-    "/ajuda: mostra esta lista"
+    "/ajuda: mostra esta lista\n\n"
+    "Em grupos: adicione o bot e envie /conectar no grupo. Posição e fixação ficam só aqui."
 )
 USO_ALERTA = (
     "Não entendi o alerta. Use: /alerta ativo acima|abaixo nível\n"
@@ -215,23 +216,23 @@ def _cotacao(user: dict, chat_id: int, args: str):
     return "\n".join(linhas), None
 
 
-def _alerta(user: dict, chat_id: int, args: str):
+def _alerta(user: dict, chat_id: int, args: str, grupo_chat_id: int | None = None):
     m = ALERTA_RE.match(args)
     nivel = _numero(m.group(3)) if m else None
     if nivel is None:
         return USO_ALERTA, None
     ativo, direcao = m.group(1), m.group(2).lower()
-    return _criar_alerta(user, APELIDOS.get(_normalizar(ativo), ativo), direcao, nivel), None
+    return _criar_alerta(user, APELIDOS.get(_normalizar(ativo), ativo), direcao, nivel, grupo_chat_id), None
 
 
-def _criar_alerta(user: dict, ticker: str, direcao: str, nivel: float) -> str:
+def _criar_alerta(user: dict, ticker: str, direcao: str, nivel: float, grupo_chat_id: int | None = None) -> str:
     """Cria o alerta de preço pelo Telegram e devolve o texto do resultado."""
     try:
         body = rotas_alertas.RegraIn(tipo="preco_cruza", ticker=ticker,
                                      params={"nivel": nivel, "direcao": direcao}, canal="telegram")
     except ValidationError:
         return USO_ALERTA
-    regra = rotas_alertas.criar_regra(body, user)
+    regra = rotas_alertas.criar_regra(body, user, grupo_chat_id)
     texto = f"Alerta criado: {_descrever(regra)}."
     if regra.get("ultimo_estado") is True:
         volta = "abaixo" if direcao == "acima" else "acima"
@@ -248,7 +249,10 @@ def _alertas(user: dict, chat_id: int, args: str):
         return "Você não tem alertas. Para criar um: /alerta dolar acima 5,80", None
     linhas, botoes = ["Seus alertas:", ""], []
     for i, r in enumerate(regras, start=1):
-        linhas.append(f"{i}. {_descrever(r)} ({'ativo' if r['ativo'] else 'pausado'})")
+        do_grupo = r.get("grupo_chat_id") is not None
+        linhas.append(f"{i}. {_descrever(r)} ({'ativo' if r['ativo'] else 'pausado'}){' (grupo)' if do_grupo else ''}")
+        if do_grupo:
+            continue  # pausar e apagar, só no grupo ou no site
         botoes.append([
             {"text": f"{'Pausar' if r['ativo'] else 'Reativar'} {i}",
              "callback_data": f"{'pausar' if r['ativo'] else 'reativar'}:{r['id']}"},
@@ -286,8 +290,12 @@ def _briefing(user: dict, chat_id: int, args: str):
         market_cache.supa_client().table("alert_events").select("mensagem")
         .eq("user_id", user["id"]).eq("dia", ontem.isoformat()).execute().data or []
     )
+    return _texto_briefing(eventos, hoje, ontem), None
+
+
+def _texto_briefing(eventos: list[dict], hoje, ontem) -> str:
     texto, _ = briefing.montar(briefing.conteudo_comum(hoje), eventos, hoje, ontem)
-    return re.sub(r"([+-]\d+)\.(\d+%)", r"\1,\2", texto), None  # variação sai com ponto decimal em montar
+    return re.sub(r"([+-]\d+)\.(\d+%)", r"\1,\2", texto)  # variação sai com ponto decimal em montar
 
 
 def _semana(user: dict, chat_id: int, args: str):
@@ -351,6 +359,10 @@ def _acao_botao(chat_id: int, message_id, dados: str) -> str:
     except ValueError:
         return "Botão inválido."
 
+    if acao in ("pausar", "reativar", "apagar", "confirmar"):
+        minhas = [r for r in rotas_alertas.listar(user) if r["id"] == str(rule_id)]
+        if minhas and minhas[0].get("grupo_chat_id") is not None:
+            return "Este alerta é de um grupo. Use /alertas no grupo ou o site."
     if acao in ("pausar", "reativar"):
         rotas_alertas.alterar(rule_id, rotas_alertas.RegraPatch(ativo=acao == "reativar"), user)
         texto, botoes = _alertas(user, chat_id, "")
@@ -378,7 +390,9 @@ def tratar_botao(callback: dict) -> None:
     try:
         mensagem = callback["message"]
         chat, chat_id = mensagem["chat"], mensagem["chat"]["id"]
-        if chat["type"] != "private" or callback["from"]["id"] != chat_id:
+        if chat["type"] in telegram_grupos.TIPOS_CHAT:
+            aviso = telegram_grupos.tratar_botao(callback)
+        elif chat["type"] != "private" or callback["from"]["id"] != chat_id:
             aviso = "Use o bot em conversa privada."
         elif _excesso("geral", chat_id, LIMITE_COMANDOS):
             aviso = MSG_LIMITE
@@ -394,3 +408,4 @@ def tratar_botao(callback: dict) -> None:
 
 import telegram_alertas  # noqa: E402,F401 (no fim: importa este módulo e registra os botões do alerta)
 import telegram_fixar  # noqa: E402,F401  (no fim: registra-se em COMANDOS e BOTOES)
+import telegram_grupos  # noqa: E402,F401  (no fim: importa este módulo)

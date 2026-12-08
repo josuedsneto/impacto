@@ -216,6 +216,7 @@ export default function AlertasPage() {
                         <TableCell>{nomeAtivo(r.ticker)}</TableCell>
                         <TableCell>
                           {descreverRegra(r)}
+                          {r.grupo_chat_id != null && <span className="ml-2 rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">Grupo do Telegram</span>}
                           <span className="block text-xs text-muted-foreground">Intervalo mínimo entre avisos: {ROTULO_COOLDOWN[r.cooldown_horas] ?? `${r.cooldown_horas} h`}</span>
                           {testes[r.id] && <span className="mt-1 block text-xs text-muted-foreground">Teste agora: {testes[r.id]}</span>}
                         </TableCell>

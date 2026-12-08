@@ -374,6 +374,9 @@ def _chat_telegram(db, user_id: str) -> int | None:
 
 def _enviar(db, regra: dict, texto: str, emails: dict) -> None:
     """Canal da regra. Erro do Telegram é mensagem fixa: a URL da Bot API contém o token (DEC-23)."""
+    if regra.get("grupo_chat_id") is not None:
+        import telegram_grupos  # tardio: telegram_grupos importa este módulo
+        return telegram_grupos.enviar_alerta(db, regra, texto)
     if regra.get("canal") == "telegram":
         import telegram_alertas  # tardio: telegram_alertas importa este módulo
         if telegram_alertas.silenciado(db, regra["user_id"]):

@@ -5,6 +5,7 @@ Sem TELEGRAM_BOT_TOKEN o canal fica indisponível: o envio levanta TelegramNaoCo
 import logging
 import os
 import secrets
+import time
 from datetime import datetime, timedelta, timezone
 
 import requests
@@ -53,7 +54,7 @@ def enviar_mensagem(chat_id: int, texto: str, reply_markup: dict | None = None) 
         raise RuntimeError(f"Telegram respondeu {r.status_code}")
 
 
-def _chamar(metodo: str, corpo: dict) -> None:
+def _chamar(metodo: str, corpo: dict) -> requests.Response:
     token = os.getenv("TELEGRAM_BOT_TOKEN")
     if not token:
         raise TelegramNaoConfigurado("Telegram não configurado (TELEGRAM_BOT_TOKEN ausente).")
@@ -63,6 +64,23 @@ def _chamar(metodo: str, corpo: dict) -> None:
         raise RuntimeError(f"Falha ao chamar o Telegram: {type(exc).__name__}") from None
     if r.status_code >= 300:
         raise RuntimeError(f"Telegram respondeu {r.status_code}")
+    return r
+
+
+_username: str | None = None
+_username_falhou: float | None = None
+
+
+def username() -> str | None:
+    """@ do próprio bot, em minúsculas, sem o @ (getMe). None se falhar; tenta de novo após um minuto."""
+    global _username, _username_falhou
+    if _username is None and (_username_falhou is None or time.monotonic() - _username_falhou > 60):
+        try:
+            _username = _chamar("getMe", {}).json()["result"]["username"].lower()
+        except Exception as exc:  # só o tipo: o texto pode trazer a URL com o token
+            logging.getLogger(__name__).warning("Telegram: getMe falhou (%s)", type(exc).__name__)
+            _username_falhou = time.monotonic()
+    return _username
 
 
 def editar_mensagem(chat_id: int, message_id: int, texto: str, reply_markup: dict) -> None:

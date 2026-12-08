@@ -17,6 +17,7 @@ from starlette.background import BackgroundTask
 import market_cache
 import telegram_bot
 import telegram_comandos
+import telegram_grupos
 import telegram_teclado
 from auth import get_current_user
 from limiter import limiter
@@ -90,8 +91,7 @@ def webhook(
     if not chat_id or not isinstance(chat_id, int):
         return {"ok": True}
     if chat.get("type") != "private":
-        _responder(chat_id, "Use o bot em conversa privada para vincular os alertas.")
-        return {"ok": True}
+        return _depois(telegram_grupos.tratar_mensagem, mensagem)
 
     texto = mensagem.get("text")
     texto = texto.strip() if isinstance(texto, str) else ""

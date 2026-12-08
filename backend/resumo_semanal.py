@@ -130,17 +130,21 @@ def _usinas(db, user_id: str, hoje: date, precos: dict) -> list[str]:
 
 # ── Mensagem ───────────────────────────────────────────────────────────────────
 
+def linhas_mercado(hoje: date, precos: dict) -> list[str]:
+    segunda, fim = _semana(hoje)
+    return [f"Resumo da semana, {segunda:%d/%m} a {fim:%d/%m/%Y}", "", *[_linha_ativo(t, precos[t]) for t in ATIVOS]]
+
+
 def montar(user_id: str, hoje: date, precos: dict) -> str:
     db = market_cache.supa_client()
-    segunda, fim = _semana(hoje)
+    segunda, _ = _semana(hoje)
     n = len(
         db.table("alert_events").select("id").eq("user_id", user_id)
         .gte("dia", segunda.isoformat()).lte("dia", hoje.isoformat()).execute().data or []
     )
     disparos = {0: "Nenhum alerta seu disparou na semana.", 1: "1 alerta seu disparou na semana."}
     return "\n".join([
-        f"Resumo da semana, {segunda:%d/%m} a {fim:%d/%m/%Y}", "",
-        *[_linha_ativo(t, precos[t]) for t in ATIVOS],
+        *linhas_mercado(hoje, precos),
         *_usinas(db, user_id, hoje, precos), "",
         disparos.get(n, f"{n} alertas seus dispararam na semana."),
     ])

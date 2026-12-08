@@ -109,9 +109,8 @@ def test_bom_dia_segue_ignorado(bot, cotacao):
 
 
 def test_rotulo_em_grupo_nao_executa(bot, cotacao):
-    saida = bot.mensagem("Cotação", tipo="group")
+    assert bot.mensagem("Cotação", tipo="group") == []
     assert cotacao == []
-    assert _envios(saida) == [("Use o bot em conversa privada para vincular os alertas.", None)]
 
 
 def test_rotulo_de_chat_nao_vinculado_recebe_orientacao_sem_teclado(bot, cotacao):
