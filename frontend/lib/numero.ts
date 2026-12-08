@@ -15,6 +15,18 @@ export function lerNumero(texto: string): number | null {
   return /^-?\d+(\.\d+)?$/.test(t) ? Number(t) : null;
 }
 
+/**
+ * Como lerNumero, mas recusa o ambíguo: sem vírgula, um ponto seguido de exatamente 3 dígitos
+ * ("130.000", "5.687", "1.300.000") pode ser milhar ou decimal. Erro em vez de chutar.
+ */
+export function lerNumeroSemAmbiguidade(texto: string): { valor: number | null; erro: string | null } {
+  const t = texto.trim();
+  if (!t.includes(",") && /\.\d{3}(?!\d)/.test(t)) {
+    return { valor: null, erro: "Use vírgula para decimais e não use separador de milhar (ex.: 130000 ou 5,80)." };
+  }
+  return { valor: lerNumero(texto), erro: null };
+}
+
 const num = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 });
 
 /** Mensagem de erro se o valor estiver ausente ou fora de [min, max]; null se estiver ok. */

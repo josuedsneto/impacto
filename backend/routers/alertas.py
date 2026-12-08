@@ -52,7 +52,11 @@ def _validar_regra(body: RegraIn, db, user: dict) -> tuple[str, dict]:
 
 
 def _confirmar_preco(ticker: str) -> None:
-    """Criar alerta de código desconhecido: o Yahoo precisa ter um fechamento recente para ele."""
+    """Criar alerta de código desconhecido: o Yahoo precisa ter um fechamento recente para ele.
+
+    Vazio do Yahoo e Yahoo fora do ar dão o mesmo resultado (market_cache engole a falha), então a
+    recusa é uma só e neutra. Esquece a memória de falha do ticker, para a próxima tentativa consultar de novo.
+    """
     hoje = datetime.now(alertas.BRT).date()
     try:
         linhas = market_cache.get_prices(ticker, hoje - timedelta(days=alertas.JANELA_DIAS), hoje)
@@ -60,11 +64,10 @@ def _confirmar_preco(ticker: str) -> None:
         logger.exception("Falha ao consultar preço de %s na criação de alerta", ticker)
         raise HTTPException(503, f"Não foi possível consultar o preço de {ticker} agora. Tente de novo em instantes.")
     fech = alertas._fechamentos(linhas)
-    if not fech:
-        raise HTTPException(422, f"Não encontramos preço de {ticker} no Yahoo Finance. Confira o código (ex.: SBH27.NYB).")
-    data = date.fromisoformat(fech[-1][0])
-    if (hoje - data).days > alertas.DIAS_DADO_VELHO:
-        raise HTTPException(422, f"O último preço de {ticker} é de {alertas._data_br(fech[-1][0])}, antigo demais para um alerta. Confira o código.")
+    if fech and (hoje - date.fromisoformat(fech[-1][0])).days <= alertas.DIAS_DADO_VELHO:
+        return
+    market_cache.esquecer_falha(ticker)
+    raise HTTPException(422, f"Não foi possível confirmar o preço de {ticker} no Yahoo Finance. Confira o código ou tente de novo em alguns minutos.")
 
 
 def _membro(db, user_id: str, usina_id: str) -> bool:

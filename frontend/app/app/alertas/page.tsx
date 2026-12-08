@@ -7,6 +7,7 @@ import { ATIVOS_ALERTA, nomeAtivo } from "@/lib/ativos";
 import { descreverRegra, INDICADORES, LIMITE_REGRAS, montarParams, TIPOS, type Evento, type IndicadorSinal, type Regra, type SentidoSinal, type TipoAlerta } from "@/lib/alertas";
 import { BriefingToggle, TelegramVinculo } from "@/components/alertas/CanaisAlerta";
 import { formatDate } from "@/lib/format";
+import { lerNumeroSemAmbiguidade } from "@/lib/numero";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { EmptyState, ErrorState, Skeleton } from "@/components/ui/feedback";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -82,7 +83,12 @@ export default function AlertasPage() {
     }
     const codigoOutro = codigoLivre.replace(/\s+/g, "").toUpperCase();
     const tickerFinal = ticker === OUTRO_ATIVO ? codigoOutro : ticker;
-    const valor = Number(nivel.replace(",", "."));
+    const lido = lerNumeroSemAmbiguidade(nivel);
+    if (lido.erro && tipo !== "sinal_tecnico" && tipo !== "posicao_limite") {
+      toast.error(lido.erro);
+      return;
+    }
+    const valor = lido.valor ?? Number.NaN;
     const prob = Number(probPct.replace(",", "."));
     const h = Number(horizonte);
     if (tipo !== "posicao_limite" && !tickerFinal) {
@@ -130,7 +136,10 @@ export default function AlertasPage() {
           cooldown_horas: Number(cooldown),
         }),
       });
-      toast.success("Alerta criado. Ele é avaliado uma vez por dia, após o fechamento.");
+      const frequencia = tipo === "preco_cruza" || tipo === "variacao_diaria"
+        ? "Preço e variação do dia são avaliados a cada 30 minutos, das 9h às 18h, e todos também por volta das 19h."
+        : "Ele é avaliado uma vez por dia, após o fechamento.";
+      toast.success(`Alerta criado. ${frequencia}`);
       setNivel("");
       await carregar();
     } catch (e) {
