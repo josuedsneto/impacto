@@ -375,6 +375,9 @@ def _chat_telegram(db, user_id: str) -> int | None:
 def _enviar(db, regra: dict, texto: str, emails: dict) -> None:
     """Canal da regra. Erro do Telegram é mensagem fixa: a URL da Bot API contém o token (DEC-23)."""
     if regra.get("canal") == "telegram":
+        import telegram_alertas  # tardio: telegram_alertas importa este módulo
+        if telegram_alertas.silenciado(db, regra["user_id"]):
+            raise RuntimeError(telegram_alertas.ERRO_SILENCIADO)
         chat = _chat_telegram(db, regra["user_id"])
         if not chat:
             # Vínculo desfeito depois de criar a regra: o alerta cai no e-mail em vez de se perder.
@@ -382,7 +385,7 @@ def _enviar(db, regra: dict, texto: str, emails: dict) -> None:
             regra = {**regra, "canal": "email"}
             return _enviar(db, regra, texto, emails)
         try:
-            telegram_bot.enviar_mensagem(chat, texto)
+            telegram_bot.enviar_mensagem(chat, *telegram_alertas.montar(db, regra, texto, emails))
         except telegram_bot.TelegramNaoConfigurado as exc:
             raise RuntimeError(str(exc))
         except Exception as exc:  # sem traceback: a URL da Bot API leva o token nos logs
