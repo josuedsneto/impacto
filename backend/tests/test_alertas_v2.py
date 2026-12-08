@@ -150,7 +150,8 @@ def tg(api, monkeypatch):
     monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "123:TOKEN")
     monkeypatch.setenv("TELEGRAM_WEBHOOK_SECRET", "webhook-secreto")
     enviadas = []
-    monkeypatch.setattr(telegram_bot, "enviar_mensagem", lambda chat, texto: enviadas.append((chat, texto)))
+    monkeypatch.setattr(telegram_bot, "enviar_mensagem", lambda chat, texto, **kw: enviadas.append((chat, texto)))
+    monkeypatch.setattr(telegram_bot, "definir_comandos", lambda comandos: None)  # sem rede
     return SimpleNamespace(api=api, enviadas=enviadas)
 
 

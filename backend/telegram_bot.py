@@ -72,3 +72,8 @@ def editar_mensagem(chat_id: int, message_id: int, texto: str, reply_markup: dic
 
 def responder_botao(callback_id: str, texto: str = "") -> None:
     _chamar("answerCallbackQuery", {"callback_query_id": callback_id, "text": texto})
+
+
+def definir_comandos(comandos: list[dict]) -> None:
+    """Lista do menu "/" do Telegram (setMyCommands)."""
+    _chamar("setMyCommands", {"commands": comandos})
