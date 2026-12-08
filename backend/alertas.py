@@ -318,7 +318,10 @@ def proximo_estado(regra: dict, condicao: bool, valor: float | None) -> bool:
 
 def decidir(regra: dict, condicao: bool, valor: float | None, agora: datetime) -> tuple[bool, bool]:
     """Pura: (disparar, novo_estado) para uma avaliação."""
-    return deve_disparar(regra, condicao, agora), proximo_estado(regra, condicao, valor)
+    disparar = deve_disparar(regra, condicao, agora)
+    if condicao and not disparar and regra.get("ultimo_estado") is False:
+        return False, False  # barrado só pelo cooldown: segue armado, para avisar depois se a condição continuar
+    return disparar, proximo_estado(regra, condicao, valor)
 
 
 def deve_disparar(regra: dict, condicao: bool, agora: datetime) -> bool:

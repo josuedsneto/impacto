@@ -141,7 +141,6 @@ def test_cotacao_em_formato_brasileiro(bot, monkeypatch, texto):
     ("açúcar abaixo de 18", "SB=F", "abaixo", 18),
     ("brent acima 1.234,56", "BZ=F", "acima", 1234.56),
     ("milho acima 1.234.567", "ZC=F", "acima", 1234567),
-    ("dolar acima 25.250", "USDBRL=X", "acima", 25.25),
     ("sb=f abaixo 18,5", "SB=F", "abaixo", 18.5),
 ])
 def test_alerta_cria_regra_do_dono_do_chat(bot, args, ticker, direcao, nivel):
@@ -163,6 +162,13 @@ def test_alerta_invalido_responde_uso_e_nao_cria(bot, args):
     assert not _regras(bot.supa)
 
 
+def test_alerta_recusa_numero_ambiguo(bot):
+    assert bot.dizer("/alerta ibovespa acima 130.000") == tc.USO_ALERTA
+    assert not _regras(bot.supa)
+    bot.dizer("/alerta dolar acima 25,800")
+    assert _regras(bot.supa)[0]["params"]["nivel"] == 25.8
+
+
 def test_alerta_ja_cruzado_cria_e_avisa(bot):
     texto = bot.dizer("/alerta acucar acima 10")  # o Yahoo simulado devolve 20
     assert "já está acima" in texto and "cruzar de novo" in texto
@@ -171,11 +177,11 @@ def test_alerta_ja_cruzado_cria_e_avisa(bot):
 
 def test_alerta_sem_preco_avisa(bot, yahoo):
     yahoo.vazio = True
-    assert "Não encontrei preço de BANANA" in bot.dizer("/alerta banana acima 10")
+    assert "Não foi possível confirmar o preço de BANANA" in bot.dizer("/alerta banana acima 10")
 
 
 def test_alerta_repassa_as_mensagens_da_api(bot):
-    assert "Código de ativo inválido" in bot.dizer("/alerta a-b acima 5")
+    assert "Código de ativo inválido" in bot.dizer("/alerta a/b acima 5")
     for _ in range(alertas.MAX_REGRAS_POR_USUARIO):
         _regra(bot.supa)
     assert bot.dizer("/alerta dolar acima 5").startswith("Limite de 20 alertas")

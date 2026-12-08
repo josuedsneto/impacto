@@ -73,3 +73,11 @@ def test_duas_rodadas_no_dia_com_condicao_mantida_avisam_uma_vez(supa, monkeypat
     assert enviados == ["preco_cruza"]
     assert len(supa.table("alert_events").select("*").eq("rule_id", RID_PRECO).execute().data) == 1
     assert _regra(supa, RID_PRECO)["ultimo_estado"] is True
+
+
+def test_cruzamento_no_cooldown_avisa_depois_se_a_condicao_continuar():
+    agora = datetime(2026, 11, 18, 14, 11, tzinfo=timezone.utc)
+    regra = {"tipo": "preco_cruza", "params": {"nivel": 10.0, "direcao": "acima"}, "cooldown_horas": 24,
+             "ultimo_estado": False, "ultimo_disparo": "2026-11-17T18:11:00+00:00"}
+    assert alertas.decidir(regra, True, 11.0, agora) == (False, False)
+    assert alertas.decidir(regra, True, 11.0, agora + timedelta(hours=4)) == (True, True)

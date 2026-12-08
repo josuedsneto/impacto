@@ -43,7 +43,7 @@ _negativos: dict[tuple, float] = {}  # (ticker, início da lacuna) -> instante d
 
 def esquecer_falha(ticker: str) -> None:
     """Esquece o cache negativo e a última rebusca do ticker, para a próxima consulta voltar ao Yahoo."""
-    for chave in [c for c in _negativos if c[0] == ticker]:
+    for chave in [c for c in list(_negativos) if c[0] == ticker]:
         _negativos.pop(chave, None)
     _ultima_rebusca.pop(ticker, None)
 

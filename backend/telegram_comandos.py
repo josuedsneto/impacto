@@ -34,10 +34,12 @@ ALERTA_RE = re.compile(r"^(.+?)\s+(acima|abaixo)\s+(?:de\s+)?(\S+)$", re.IGNOREC
 NOMES = {
     "SB=F": "Açúcar", "USDBRL=X": "Dólar", "CL=F": "Petróleo WTI", "BZ=F": "Petróleo Brent", "EURBRL=X": "Euro",
     "ZC=F": "Milho", "KC=F": "Café", "ZS=F": "Soja", "ZW=F": "Trigo", "CT=F": "Algodão", "GC=F": "Ouro",
+    "NG=F": "Gás natural", "^BVSP": "Ibovespa", "BTC-USD": "Bitcoin",
 }
 APELIDOS = {
     "acucar": "SB=F", "dolar": "USDBRL=X", "petroleo": "CL=F", "wti": "CL=F", "brent": "BZ=F", "euro": "EURBRL=X",
     "milho": "ZC=F", "cafe": "KC=F", "soja": "ZS=F", "trigo": "ZW=F", "algodao": "CT=F", "ouro": "GC=F",
+    "gas": "NG=F", "ibovespa": "^BVSP", "bitcoin": "BTC-USD",
 }
 
 AJUDA = (
@@ -145,7 +147,7 @@ def _normalizar(s: str) -> str:
 
 def _numero(s: str) -> float | None:
     """Positivo e finito, em formato brasileiro ou com ponto decimal. None se inválido."""
-    if not NUMERO_RE.match(s):
+    if not NUMERO_RE.match(s) or re.match(r"^[0-9]{1,3}\.[0-9]{3}$", s):  # 130.000: milhar ou decimal? recusa
         return None
     x = float(s.replace(".", "").replace(",", ".") if "," in s or s.count(".") > 1 else s)
     return x if math.isfinite(x) and x > 0 else None

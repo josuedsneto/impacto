@@ -133,3 +133,8 @@ def test_nomes_da_lista_conhecida():
     assert alertas.NOME_ATIVO["SB=F"] == "açúcar"
     assert alertas.NOME_ATIVO["^BVSP"] == "Ibovespa"
     assert "SBH27.NYB" not in alertas.NOME_ATIVO
+
+
+def test_codigo_desconhecido_aparece_como_ele_mesmo_na_mensagem(cliente):
+    msg = alertas.ja_cruzado("SBH27.NYB", "acima", 5.0, HOJE)  # o Yahoo simulado devolve 20
+    assert msg and msg.startswith("O SBH27.NYB já está acima")
