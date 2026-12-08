@@ -35,7 +35,7 @@ COMANDOS_TELEGRAM = [
     {"command": "posicao", "description": "% fixado da safra por usina"},
     {"command": "briefing", "description": "resumo do mercado agora"},
     {"command": "semana", "description": "resumo da semana"},
-    {"command": "fixar", "description": "fixa o % da safra"},
+    {"command": "fixar", "description": "registra uma fixação de açúcar"},
     {"command": "ajuda", "description": "lista de comandos"},
 ]
 

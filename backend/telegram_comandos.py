@@ -49,6 +49,7 @@ AJUDA = (
     "/alerta: cria um alerta de preço. Ex.: /alerta dolar acima 5,80\n"
     "/alertas: lista os seus alertas, para pausar ou apagar\n"
     "/posicao: % fixado da safra contra a política de cada usina\n"
+    "/fixar: registra uma fixação de açúcar. Ex.: /fixar 500t 18,20\n"
     "/briefing: envia o resumo do mercado agora\n"
     "/menu: mostra os botões de atalho\n"
     "/semana: resumo da semana: mercado, posição e quanto falta fixar\n"
@@ -392,3 +393,4 @@ def tratar_botao(callback: dict) -> None:
 
 
 import telegram_alertas  # noqa: E402,F401 (no fim: importa este módulo e registra os botões do alerta)
+import telegram_fixar  # noqa: E402,F401  (no fim: registra-se em COMANDOS e BOTOES)
