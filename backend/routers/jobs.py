@@ -60,3 +60,10 @@ def job_briefing():
     """BRF-02: briefing diário por e-mail e Telegram para quem optou (preferencias_usuario)."""
     import briefing
     return briefing.enviar_briefings()
+
+
+@router.post("/resumo-semanal", dependencies=[Depends(require_job_secret)])
+def job_resumo_semanal():
+    """Resumo da semana no Telegram, às sextas, para quem tem o briefing do Telegram ligado."""
+    import resumo_semanal
+    return resumo_semanal.enviar_resumos()
