@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { apiFetch } from "@/lib/api";
-import { ATIVOS, nomeAtivo } from "@/lib/ativos";
+import { ATIVOS_ALERTA, nomeAtivo } from "@/lib/ativos";
 import { descreverRegra, INDICADORES, LIMITE_REGRAS, montarParams, TIPOS, type Evento, type IndicadorSinal, type Regra, type SentidoSinal, type TipoAlerta } from "@/lib/alertas";
 import { BriefingToggle, TelegramVinculo } from "@/components/alertas/CanaisAlerta";
 import { formatDate } from "@/lib/format";
@@ -17,6 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 const COOLDOWNS = [24, 48, 72, 168, 720];
+const OUTRO_ATIVO = "__outro__";
 const ROTULO_COOLDOWN: Record<number, string> = {
   24: "1 dia", 48: "2 dias", 72: "3 dias", 168: "1 semana", 720: "30 dias",
 };
@@ -30,6 +31,7 @@ export default function AlertasPage() {
 
   const [tipo, setTipo] = useState<TipoAlerta>("preco_cruza");
   const [ticker, setTicker] = useState("SB=F");
+  const [codigoLivre, setCodigoLivre] = useState("");
   const [nivel, setNivel] = useState("");
   const [direcao, setDirecao] = useState<"acima" | "abaixo">("acima");
   const [cooldown, setCooldown] = useState("24");
@@ -78,9 +80,15 @@ export default function AlertasPage() {
       toast.error(`Limite de ${LIMITE_REGRAS} alertas por conta atingido. Apague um alerta para criar outro.`);
       return;
     }
+    const codigoOutro = codigoLivre.replace(/\s+/g, "").toUpperCase();
+    const tickerFinal = ticker === OUTRO_ATIVO ? codigoOutro : ticker;
     const valor = Number(nivel.replace(",", "."));
     const prob = Number(probPct.replace(",", "."));
     const h = Number(horizonte);
+    if (tipo !== "posicao_limite" && !tickerFinal) {
+      toast.error("Informe o código do ativo no Yahoo Finance (ex.: SBH27.NYB).");
+      return;
+    }
     if (tipo === "posicao_limite") {
       if (!usinaId || !/^\d{4}\/\d{2}$/.test(safra)) {
         toast.error("Escolha a usina e informe a safra no formato 2026/27.");
@@ -114,7 +122,7 @@ export default function AlertasPage() {
         method: "POST",
         body: JSON.stringify({
           tipo,
-          ticker: tipo === "posicao_limite" ? "POSICAO" : ticker,
+          ticker: tipo === "posicao_limite" ? "POSICAO" : tickerFinal,
           params: montarParams(tipo, valor, direcao, {
             horizonte: h, probPct: prob, margemPp: mPp, margemPct: mPct, indicador, sentido, usinaId, safra,
           }),
@@ -250,9 +258,27 @@ export default function AlertasPage() {
                   <Select value={ticker} onValueChange={setTicker}>
                     <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
                     <SelectContent>
-                      {Object.entries(ATIVOS).map(([cod, a]) => <SelectItem key={cod} value={cod}>{a.nome}</SelectItem>)}
+                      {Object.entries(ATIVOS_ALERTA).map(([cod, a]) => <SelectItem key={cod} value={cod}>{a.nome}</SelectItem>)}
+                      <SelectItem value={OUTRO_ATIVO}>Outro código (Yahoo Finance)</SelectItem>
                     </SelectContent>
                   </Select>
+                  {ticker === OUTRO_ATIVO && (
+                    <div className="flex flex-col gap-1.5">
+                      <Label htmlFor="codigo-ativo">Código no Yahoo Finance</Label>
+                      <Input
+                        id="codigo-ativo"
+                        placeholder="ex.: SBH27.NYB"
+                        autoComplete="off"
+                        spellCheck={false}
+                        aria-describedby="codigo-ativo-ajuda"
+                        value={codigoLivre}
+                        onChange={(ev) => setCodigoLivre(ev.target.value.replace(/\s+/g, "").toUpperCase())}
+                      />
+                      <span id="codigo-ativo-ajuda" className="text-xs text-muted-foreground">
+                        Código exato do Yahoo Finance, em maiúsculas e sem espaços. O preço é conferido antes de salvar.
+                      </span>
+                    </div>
+                  )}
                 </div>
               )}
 

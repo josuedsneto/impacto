@@ -1,5 +1,6 @@
 """CRUD de alertas de mercado (.specs/features/alertas). Todas as consultas filtram user_id (DEC-11)."""
-from datetime import datetime, timedelta
+import logging
+from datetime import date, datetime, timedelta
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -12,6 +13,8 @@ from auth import get_current_user
 
 router = APIRouter(prefix="/api/alertas", tags=["alertas"])
 from limiter import limiter
+
+logger = logging.getLogger(__name__)
 
 
 class RegraIn(BaseModel):
@@ -42,8 +45,26 @@ def _validar_regra(body: RegraIn, db, user: dict) -> tuple[str, dict]:
         return alertas.TICKER_POSICAO, params  # DEC-22
     ticker = body.ticker.strip().upper()
     if not alertas.TICKER_RE.match(ticker):
-        raise HTTPException(422, "Código de ativo inválido. Use letras, números, '=' ou '.' (ex.: SB=F).")
+        raise HTTPException(422, "Código de ativo inválido. Use letras, números, '=', '.', '^' ou '-' (ex.: SB=F, ^BVSP).")
+    if ticker not in alertas.NOME_ATIVO:
+        _confirmar_preco(ticker)  # código fora da lista conhecida: precisa ter preço recente no Yahoo
     return ticker, params
+
+
+def _confirmar_preco(ticker: str) -> None:
+    """Criar alerta de código desconhecido: o Yahoo precisa ter um fechamento recente para ele."""
+    hoje = datetime.now(alertas.BRT).date()
+    try:
+        linhas = market_cache.get_prices(ticker, hoje - timedelta(days=alertas.JANELA_DIAS), hoje)
+    except Exception:
+        logger.exception("Falha ao consultar preço de %s na criação de alerta", ticker)
+        raise HTTPException(503, f"Não foi possível consultar o preço de {ticker} agora. Tente de novo em instantes.")
+    fech = alertas._fechamentos(linhas)
+    if not fech:
+        raise HTTPException(422, f"Não encontramos preço de {ticker} no Yahoo Finance. Confira o código (ex.: SBH27.NYB).")
+    data = date.fromisoformat(fech[-1][0])
+    if (hoje - data).days > alertas.DIAS_DADO_VELHO:
+        raise HTTPException(422, f"O último preço de {ticker} é de {alertas._data_br(fech[-1][0])}, antigo demais para um alerta. Confira o código.")
 
 
 def _membro(db, user_id: str, usina_id: str) -> bool:
