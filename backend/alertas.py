@@ -30,7 +30,7 @@ from pregao import FERIADOS_ICE
 logger = logging.getLogger(__name__)
 
 BRT = ZoneInfo("America/Sao_Paulo")
-TICKER_RE = re.compile(r"^[A-Z0-9=.]{1,20}$")
+TICKER_RE = re.compile(r"^[A-Z0-9=.^-]{1,20}$")
 MAX_REGRAS_POR_USUARIO = 20
 JANELA_DIAS = 400          # DEC-14: cobre 30 retornos e a variação do dia
 DIAS_DADO_VELHO = 4        # DEC-15: barra mais antiga que isso = ticker pulado
@@ -39,7 +39,14 @@ MIN_FECHAMENTOS_PROB = 60  # DEC-20
 N_CAMINHOS_PROB = 5000     # DEC-20
 MIN_FECHAMENTOS_SINAL = 60  # rodada 3: SMA 50 e MACD precisam de barras para aquecer
 TIPOS_DISPONIVEIS = ("preco_cruza", "variacao_diaria", "vol_acima", "prob_cruzar", "posicao_limite", "sinal_tecnico")
-NOME_ATIVO = {"USDBRL=X": "dólar", "SB=F": "açúcar"}  # rodada 3: texto do bloqueio (DEC-30)
+# Espelho: frontend/lib/ativos.ts (ATIVOS_ALERTA). Mantenha as duas listas iguais.
+# Nomes usados em "O <nome> já está ..." (DEC-30); código fora desta lista aparece como o próprio código.
+NOME_ATIVO = {
+    "USDBRL=X": "dólar", "SB=F": "açúcar", "CL=F": "petróleo WTI", "BZ=F": "petróleo Brent",
+    "NG=F": "gás natural", "ZC=F": "milho", "KC=F": "café", "CT=F": "algodão", "EURBRL=X": "euro",
+    "SMTO3.SA": "papel da São Martinho", "RAIZ4.SA": "papel da Raízen", "PETR4.SA": "papel da Petrobras",
+    "^BVSP": "Ibovespa", "BTC-USD": "bitcoin",
+}
 NOME_SINAL = {"rsi": "RSI", "bollinger": "Bollinger", "macd": "MACD", "stoch": "estocástico",
               "cci": "CCI", "sma": "cruzamento de médias simples", "ema": "cruzamento de médias exponenciais"}
 TIPOS = TIPOS_DISPONIVEIS

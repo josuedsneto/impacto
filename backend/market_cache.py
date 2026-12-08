@@ -41,6 +41,13 @@ _ultima_rebusca: dict[str, float] = {}
 _negativos: dict[tuple, float] = {}  # (ticker, início da lacuna) -> instante da resposta vazia
 
 
+def esquecer_falha(ticker: str) -> None:
+    """Esquece o cache negativo e a última rebusca do ticker, para a próxima consulta voltar ao Yahoo."""
+    for chave in [c for c in _negativos if c[0] == ticker]:
+        _negativos.pop(chave, None)
+    _ultima_rebusca.pop(ticker, None)
+
+
 @lru_cache(maxsize=1)
 def supa_client() -> Client:
     """One service-role client per process (reuses its HTTP connection pool)."""
