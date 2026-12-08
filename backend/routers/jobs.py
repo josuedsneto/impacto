@@ -30,7 +30,7 @@ def require_job_secret(x_job_secret: Optional[str] = Header(None)) -> None:
 
 @router.post("/alertas", dependencies=[Depends(require_job_secret)])
 def job_alertas(tipos: str | None = None):
-    """Avalia as regras ativas. `tipos` (ex.: preco_cruza,vol_acima) restringe; hoje não usado pelo cron diário."""
+    """Avalia as regras ativas. `tipos` (ex.: preco_cruza,vol_acima) restringe: o alertas-pregao.yml manda preco_cruza,variacao_diaria a cada 30 min; o alertas.yml diário não manda tipos."""
     return alertas.rodar_avaliacoes(tipos=[t for t in tipos.split(",") if t] if tipos else None)
 
 

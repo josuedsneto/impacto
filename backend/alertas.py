@@ -186,7 +186,7 @@ def avaliar(regra: dict, serie: list[dict], dia: date | None = None) -> tuple[bo
         nivel = float(p["nivel"])
         cond = ultimo >= nivel if p["direcao"] == "acima" else ultimo <= nivel
         msg = (
-            f"{ticker} fechou em {_num(ultimo, 4)} em {_data_br(data)}. "
+            f"{ticker} último preço {_num(ultimo, 4)} em {_data_br(data)}. "
             f"Nível {'acima' if p['direcao'] == 'acima' else 'abaixo'} de {_num(nivel, 4)}: "
             f"{'atingido' if cond else 'não atingido'}."
         )
@@ -199,7 +199,7 @@ def avaliar(regra: dict, serie: list[dict], dia: date | None = None) -> tuple[bo
         var = (ultimo / anterior - 1) * 100
         cond = abs(var) >= float(p["pct"])
         msg = (
-            f"{ticker} variou {var:+.2f}% em {_data_br(data)} (fechou em {_num(ultimo, 4)}). "
+            f"{ticker} variou {var:+.2f}% em {_data_br(data)} (último preço {_num(ultimo, 4)}). "
             f"Limite: ±{_num(float(p['pct']))}%."
         )
         return cond, var, msg

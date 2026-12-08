@@ -1,0 +1,29 @@
+# Avalia os alertas de preço durante o pregão (9h11 a 17h41 de Brasília, a cada 30 min).
+# Só preco_cruza e variacao_diaria, que dependem do preço do dia; o job diário (alertas.yml) segue avaliando tudo.
+# Repetir a rodada no mesmo dia não duplica alertas. Cron em UTC: 12-20 UTC = 9h-17h BRT.
+name: alertas-pregao
+
+on:
+  schedule:
+    - cron: "11,41 12-20 * * 1-5"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency: alertas-pregao
+
+jobs:
+  disparar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      API: https://impacto-1.onrender.com
+      JOBS_SECRET: ${{ secrets.JOBS_SECRET }}
+    steps:
+      - name: Acordar a API
+        run: curl -sS -o /dev/null --max-time 180 "$API/" || true
+      - name: Avaliar alertas de preço
+        run: |
+          curl -sS --fail-with-body --max-time 240 --retry 2 --retry-delay 20 \
+            -X POST -H "X-Job-Secret: $JOBS_SECRET" \
+            "$API/api/jobs/alertas?tipos=preco_cruza,variacao_diaria"

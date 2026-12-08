@@ -40,7 +40,7 @@ def test_rebusca_sobrescreve_o_fechamento_recente(supa, yahoo):
     assert {r["date"]: r["close"] for r in linhas}[ontem.isoformat()] == 2.0
 
 
-def test_rebusca_no_maximo_a_cada_30_minutos(supa, yahoo):
+def test_rebusca_no_maximo_a_cada_20_minutos(supa, yahoo):
     """CACHE-03 AC2."""
     supa.cobertura("SB=F", HOJE - timedelta(days=30), HOJE)
     market_cache.get_prices("SB=F", HOJE - timedelta(days=10), HOJE)
@@ -70,7 +70,7 @@ def test_yahoo_fora_devolve_o_cache_e_avisa(supa, yahoo, caplog):
 
 
 def test_falha_nao_bloqueia_a_proxima_tentativa(supa, yahoo):
-    """Depois de uma falha, a rebusca não espera 30 minutos para tentar de novo."""
+    """Depois de uma falha, a rebusca não espera o intervalo para tentar de novo."""
     supa.cobertura("SB=F", HOJE - timedelta(days=30), HOJE)
     yahoo.falhar = True
     market_cache.get_prices("SB=F", HOJE - timedelta(days=10), HOJE)
