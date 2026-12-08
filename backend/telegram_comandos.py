@@ -48,6 +48,7 @@ AJUDA = (
     "/alerta: cria um alerta de preço. Ex.: /alerta dolar acima 5,80\n"
     "/alertas: lista os seus alertas, para pausar ou apagar\n"
     "/posicao: % fixado da safra contra a política de cada usina\n"
+    "/fixar: registra uma fixação de açúcar. Ex.: /fixar 500t 18,20\n"
     "/briefing: envia o resumo do mercado agora\n"
     "/ajuda: mostra esta lista"
 )
@@ -368,3 +369,6 @@ def tratar_botao(callback: dict) -> None:
         _registrar(exc)
     if isinstance(callback.get("id"), str):
         _seguro(telegram_bot.responder_botao, callback["id"], aviso[:200])
+
+
+import telegram_fixar  # noqa: E402,F401  (no fim: registra-se em COMANDOS e BOTOES)
