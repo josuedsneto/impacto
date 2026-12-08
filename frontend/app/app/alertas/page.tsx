@@ -386,7 +386,7 @@ export default function AlertasPage() {
       </div>
 
       <div className="mt-6 grid gap-6 md:grid-cols-2">
-        <BriefingToggle />
+        <BriefingToggle telegramVinculado={telegramVinculado} />
         <TelegramVinculo onMudou={setTelegramVinculado} />
       </div>
 

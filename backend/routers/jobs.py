@@ -57,6 +57,6 @@ def aquecer_cache():
 
 @router.post("/briefing", dependencies=[Depends(require_job_secret)])
 def job_briefing():
-    """BRF-02: briefing diário por e-mail para quem optou (preferencias_usuario.briefing_email)."""
+    """BRF-02: briefing diário por e-mail e Telegram para quem optou (preferencias_usuario)."""
     import briefing
     return briefing.enviar_briefings()
