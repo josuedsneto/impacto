@@ -1,4 +1,4 @@
-"""Comandos do bot do Telegram: /cotacao, /alerta, /alertas, /posicao, /briefing e /ajuda.
+"""Comandos do bot do Telegram: /cotacao, /alerta, /alertas, /posicao, /briefing, /semana e /ajuda.
 
 O backend usa a service role (ignora o RLS): a pessoa é só o user_id vinculado ao chat_id, e toda
 consulta filtra por ele. Tudo aqui roda depois da resposta do webhook e nunca levanta exceção.
@@ -51,6 +51,7 @@ AJUDA = (
     "/posicao: % fixado da safra contra a política de cada usina\n"
     "/briefing: envia o resumo do mercado agora\n"
     "/menu: mostra os botões de atalho\n"
+    "/semana: resumo da semana: mercado, posição e quanto falta fixar\n"
     "/ajuda: mostra esta lista"
 )
 USO_ALERTA = (
@@ -283,9 +284,15 @@ def _briefing(user: dict, chat_id: int, args: str):
     return re.sub(r"([+-]\d+)\.(\d+%)", r"\1,\2", texto), None  # variação sai com ponto decimal em montar
 
 
+def _semana(user: dict, chat_id: int, args: str):
+    import resumo_semanal  # ele importa este módulo
+    return resumo_semanal.comando(user, chat_id)
+
+
 COMANDOS = {
     "cotacao": _cotacao, "alerta": _alerta, "alertas": _alertas, "posicao": _posicao, "briefing": _briefing,
     "menu": telegram_teclado.menu,
+    "semana": _semana,
 }
 
 
