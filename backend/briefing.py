@@ -1,6 +1,6 @@
-"""Briefing diário por e-mail (alertas-v2, BRF-01 a BRF-03, DEC-24 a DEC-26).
+"""Briefing diário por e-mail e Telegram (alertas-v2, BRF-01 a BRF-03, DEC-24 a DEC-26).
 
-Só recebe quem optou (preferencias_usuario.briefing_email). Seções que falham saem como "indisponível".
+Só recebe quem optou (preferencias_usuario.briefing_email e briefing_telegram). Seções que falham saem como "indisponível".
 """
 import html
 import logging
@@ -9,6 +9,7 @@ from datetime import date, datetime, timedelta, timezone
 
 import alertas
 import market_cache
+import telegram_bot
 from focus import fetch_indicator
 from market_cache import get_prices
 from noticias import buscar_manchetes
@@ -18,6 +19,8 @@ logger = logging.getLogger(__name__)
 
 PAUSA_ENVIO = 0.6  # DEC-24: Resend aceita ~2 req/s no plano gratuito
 INDISPONIVEL = "indisponível no momento"
+# Opt-in de cada canal → coluna com o dia do último envio. Os canais são independentes.
+CANAIS = {"briefing_email": "briefing_ultimo_envio", "briefing_telegram": "briefing_telegram_ultimo_envio"}
 
 
 def ultimo_dia_util_anterior(hoje: date) -> date:
@@ -103,38 +106,47 @@ def enviar_briefings(agora: datetime | None = None, pausa: float = PAUSA_ENVIO) 
     agora = agora or datetime.now(timezone.utc)
     hoje = agora.astimezone(alertas.BRT).date()
     if hoje in FERIADOS_ICE:
-        return {"destinatarios": 0, "enviados": 0, "sem_email": 0, "erros": 0, "feriado": True}
+        return {"destinatarios": 0, "enviados": 0, "sem_email": 0, "sem_telegram": 0, "erros": 0, "feriado": True}
     ontem = ultimo_dia_util_anterior(hoje)
     db = market_cache.supa_client()
-    prefs = (
-        db.table("preferencias_usuario").select("user_id, briefing_ultimo_envio").eq("briefing_email", True).execute().data
-        or []
-    )
-    # Idempotente: quem já recebeu hoje não recebe de novo (retry do cron ou disparo manual).
-    prefs = [p for p in prefs if p.get("briefing_ultimo_envio") != hoje.isoformat()]
-    resumo = {"destinatarios": len(prefs), "enviados": 0, "sem_email": 0, "erros": 0}
-    if not prefs:
+    # select("*"): sem a migration do Telegram aplicada, o e-mail continua funcionando.
+    # ponytail: o PostgREST devolve até 1000 linhas; pagine se houver mais usuários que isso
+    prefs = db.table("preferencias_usuario").select("*").execute().data or []
+    # Idempotente por canal: quem já recebeu hoje não recebe de novo (retry do cron ou disparo manual).
+    envios = [
+        (p["user_id"], canal) for p in prefs for canal, ultimo in CANAIS.items()
+        if p.get(canal) and p.get(ultimo) != hoje.isoformat()
+    ]
+    # Um envio por pessoa e canal: quem quer os dois conta duas vezes.
+    resumo = {"destinatarios": len(envios), "enviados": 0, "sem_email": 0, "sem_telegram": 0, "erros": 0}
+    if not envios:
         return resumo
 
     comum = conteudo_comum(hoje)  # uma vez por rodada (DEC-24)
     emails: dict = {}
-    for p in prefs:
-        uid = p["user_id"]
+    for uid, canal in envios:
+        telegram = canal == "briefing_telegram"
         try:
-            destino = alertas._email_do_usuario(db, emails, uid)
+            destino = alertas._chat_telegram(db, uid) if telegram else alertas._email_do_usuario(db, emails, uid)
             if not destino:
-                resumo["sem_email"] += 1
+                resumo["sem_telegram" if telegram else "sem_email"] += 1
                 continue
             eventos = (
                 db.table("alert_events").select("mensagem").eq("user_id", uid)
                 .eq("dia", ontem.isoformat()).execute().data or []
             )
             texto, corpo = montar(comum, eventos, hoje, ontem)
-            alertas.enviar_email(destino, f"Briefing do mercado, {hoje.strftime('%d/%m/%Y')}", texto, corpo)
-            db.table("preferencias_usuario").update({"briefing_ultimo_envio": hoje.isoformat()}).eq("user_id", uid).execute()
+            if telegram:
+                telegram_bot.enviar_mensagem(destino, texto)
+            else:
+                alertas.enviar_email(destino, f"Briefing do mercado, {hoje.strftime('%d/%m/%Y')}", texto, corpo)
+            db.table("preferencias_usuario").update({CANAIS[canal]: hoje.isoformat()}).eq("user_id", uid).execute()
             resumo["enviados"] += 1
-        except Exception:
-            logger.exception("Briefing: falha para um destinatário")
+        except Exception as exc:
+            if telegram:  # sem traceback: a URL da Bot API leva o token nos logs
+                logger.warning("Briefing: falha no envio pelo Telegram: %s", type(exc).__name__)
+            else:
+                logger.exception("Briefing: falha para um destinatário")
             resumo["erros"] += 1
         time.sleep(pausa)
     return resumo

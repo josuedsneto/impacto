@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { erroFaixa, fracaoParaPercentual, lerNumero } from "./numero";
+import { erroFaixa, fracaoParaPercentual, lerNumero, lerNumeroSemAmbiguidade } from "./numero";
 
 describe("lerNumero (LING-02 AC4)", () => {
   it("aceita vírgula decimal", () => {
@@ -58,5 +58,31 @@ describe("fracaoParaPercentual (T11)", () => {
 
   it("ida e volta: o texto digitado em % volta à mesma fração", () => {
     expect(lerNumero(fracaoParaPercentual(0.3))! / 100).toBe(0.3);
+  });
+});
+
+describe("lerNumeroSemAmbiguidade (alertas de nível)", () => {
+  it("aceita vírgula decimal e milhar com vírgula decimal", () => {
+    expect(lerNumeroSemAmbiguidade("5,80")).toEqual({ valor: 5.8, erro: null });
+    expect(lerNumeroSemAmbiguidade("1.234,5")).toEqual({ valor: 1234.5, erro: null });
+    expect(lerNumeroSemAmbiguidade("130000")).toEqual({ valor: 130000, erro: null });
+  });
+
+  it("aceita ponto decimal sem grupo de 3 dígitos", () => {
+    expect(lerNumeroSemAmbiguidade("5.80")).toEqual({ valor: 5.8, erro: null });
+    expect(lerNumeroSemAmbiguidade("0.5")).toEqual({ valor: 0.5, erro: null });
+    expect(lerNumeroSemAmbiguidade("2.5000")).toEqual({ valor: 2.5, erro: null });
+  });
+
+  it("recusa 130.000 e 5.687 com mensagem pedindo vírgula", () => {
+    for (const t of ["130.000", "5.687", "1.300.000", "0.250"]) {
+      const r = lerNumeroSemAmbiguidade(t);
+      expect(r.valor).toBeNull();
+      expect(r.erro).toContain("vírgula para decimais");
+    }
+  });
+
+  it("texto vazio segue sem valor e sem erro", () => {
+    expect(lerNumeroSemAmbiguidade("  ")).toEqual({ valor: null, erro: null });
   });
 });

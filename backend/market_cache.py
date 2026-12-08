@@ -32,13 +32,20 @@ from supabase import create_client, Client
 logger = logging.getLogger(__name__)
 
 JANELA_REBUSCA = 5          # dias corridos rebuscados a cada leitura recente
-INTERVALO_REBUSCA = 30 * 60  # segundos entre rebuscas do mesmo ticker
+INTERVALO_REBUSCA = 20 * 60  # segundos entre rebuscas do mesmo ticker (menor que os 30 min do cron de alertas, que não pode pular rodada)
 TTL_NEGATIVO = 6 * 60 * 60   # segundos antes de buscar de novo um intervalo em que o Yahoo veio vazio
 PAGINA = 1000               # limite de linhas por consulta do PostgREST
 # ponytail: memória por processo (4 workers = até 4 rebuscas por janela); Redis se o Yahoo reclamar
 _ultima_rebusca: dict[str, float] = {}
 # ponytail: negativo por processo (N workers = N buscas por TTL); tabela no Supabase se isso incomodar
 _negativos: dict[tuple, float] = {}  # (ticker, início da lacuna) -> instante da resposta vazia
+
+
+def esquecer_falha(ticker: str) -> None:
+    """Esquece o cache negativo e a última rebusca do ticker, para a próxima consulta voltar ao Yahoo."""
+    for chave in [c for c in list(_negativos) if c[0] == ticker]:
+        _negativos.pop(chave, None)
+    _ultima_rebusca.pop(ticker, None)
 
 
 @lru_cache(maxsize=1)

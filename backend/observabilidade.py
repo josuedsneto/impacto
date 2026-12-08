@@ -36,6 +36,7 @@ def configurar_logs() -> None:
     handler._impacto = True  # marca para não duplicar em reimportação
     raiz.addHandler(handler)
     raiz.setLevel(os.getenv("LOG_LEVEL", "INFO").upper())
+    logging.getLogger("urllib3").setLevel(logging.INFO)  # em DEBUG ele loga a URL da Bot API, que leva o token
 
 
 class RequestIdMiddleware(BaseHTTPMiddleware):

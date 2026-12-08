@@ -1,5 +1,6 @@
 """CRUD de alertas de mercado (.specs/features/alertas). Todas as consultas filtram user_id (DEC-11)."""
-from datetime import datetime, timedelta
+import logging
+from datetime import date, datetime, timedelta
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -12,6 +13,8 @@ from auth import get_current_user
 
 router = APIRouter(prefix="/api/alertas", tags=["alertas"])
 from limiter import limiter
+
+logger = logging.getLogger(__name__)
 
 
 class RegraIn(BaseModel):
@@ -42,8 +45,29 @@ def _validar_regra(body: RegraIn, db, user: dict) -> tuple[str, dict]:
         return alertas.TICKER_POSICAO, params  # DEC-22
     ticker = body.ticker.strip().upper()
     if not alertas.TICKER_RE.match(ticker):
-        raise HTTPException(422, "Código de ativo inválido. Use letras, números, '=' ou '.' (ex.: SB=F).")
+        raise HTTPException(422, "Código de ativo inválido. Use letras, números, '=', '.', '^' ou '-' (ex.: SB=F, ^BVSP).")
+    if ticker not in alertas.NOME_ATIVO:
+        _confirmar_preco(ticker)  # código fora da lista conhecida: precisa ter preço recente no Yahoo
     return ticker, params
+
+
+def _confirmar_preco(ticker: str) -> None:
+    """Criar alerta de código desconhecido: o Yahoo precisa ter um fechamento recente para ele.
+
+    Vazio do Yahoo e Yahoo fora do ar dão o mesmo resultado (market_cache engole a falha), então a
+    recusa é uma só e neutra. Esquece a memória de falha do ticker, para a próxima tentativa consultar de novo.
+    """
+    hoje = datetime.now(alertas.BRT).date()
+    try:
+        linhas = market_cache.get_prices(ticker, hoje - timedelta(days=alertas.JANELA_DIAS), hoje)
+    except Exception:
+        logger.exception("Falha ao consultar preço de %s na criação de alerta", ticker)
+        raise HTTPException(503, f"Não foi possível consultar o preço de {ticker} agora. Tente de novo em instantes.")
+    fech = alertas._fechamentos(linhas)
+    if fech and (hoje - date.fromisoformat(fech[-1][0])).days <= alertas.DIAS_DADO_VELHO:
+        return
+    market_cache.esquecer_falha(ticker)
+    raise HTTPException(422, f"Não foi possível confirmar o preço de {ticker} no Yahoo Finance. Confira o código ou tente de novo em alguns minutos.")
 
 
 def _membro(db, user_id: str, usina_id: str) -> bool:
@@ -69,6 +93,11 @@ def listar(user: Annotated[dict, Depends(get_current_user)]):
 @router.post("", status_code=201)
 @limiter.limit("30/minute")
 def criar(request: Request, body: RegraIn, user: Annotated[dict, Depends(get_current_user)]):
+    return criar_regra(body, user)
+
+
+def criar_regra(body: RegraIn, user: dict) -> dict:
+    """Regras de criação, as mesmas para a API e para o bot do Telegram."""
     db = market_cache.supa_client()
     ticker, params = _validar_regra(body, db, user)
     atuais = db.table("alert_rules").select("id").eq("user_id", user["id"]).execute().data or []

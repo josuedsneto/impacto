@@ -1,11 +1,18 @@
-# Dispara os alertas no Render Free, que dorme: aqui dá para esperar a API acordar (o cron da Vercel desiste em 55 s).
-# Os horários não coincidem com os da Vercel (21h-21h59 UTC). Repetir o job no mesmo dia não duplica alertas.
+# Dispara os alertas e o briefing no Render Free, que dorme: aqui dá para esperar a API acordar (o cron da Vercel desiste em 55 s).
+# Os horários não coincidem com os da Vercel (alertas 21h-21h59 UTC, briefing 10h-10h59 UTC). Repetir o job no mesmo dia não duplica envios.
 name: alertas
 
 on:
   schedule:
     - cron: "7 22 * * 1-5" # 19h07 de Brasília, depois do fechamento
+    - cron: "7 11 * * 1-5" # 8h07 de Brasília: briefing
   workflow_dispatch:
+    inputs:
+      job:
+        description: Job a executar
+        type: choice
+        options: [alertas, briefing]
+        default: alertas
 
 permissions: {}
 
@@ -17,11 +24,13 @@ jobs:
     timeout-minutes: 15
     env:
       API: https://impacto-1.onrender.com
+      # Agendado: o horário escolhe o job. Manual: o input escolhe.
+      JOB: ${{ github.event_name == 'workflow_dispatch' && inputs.job || github.event.schedule == '7 11 * * 1-5' && 'briefing' || 'alertas' }}
       JOBS_SECRET: ${{ secrets.JOBS_SECRET }}
     steps:
       - name: Acordar a API
         run: curl -sS -o /dev/null --max-time 180 "$API/" || true
-      - name: Avaliar alertas
+      - name: Executar o job
         run: |
           curl -sS --fail-with-body --max-time 240 --retry 2 --retry-delay 20 \
-            -X POST -H "X-Job-Secret: $JOBS_SECRET" "$API/api/jobs/alertas"
+            -X POST -H "X-Job-Secret: $JOBS_SECRET" "$API/api/jobs/$JOB"

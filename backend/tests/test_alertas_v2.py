@@ -178,7 +178,7 @@ def test_vinculo_completo_grava_chat_e_consome_codigo(tg, supa):
     h = {"X-Telegram-Bot-Api-Secret-Token": "webhook-secreto"}
     r = tg.api.post("/api/telegram/webhook", json=_update(f"/start {codigo}"), headers=h)
     assert r.status_code == 200
-    assert tg.enviadas[-1] == (555, "Pronto. Alertas por Telegram ativados.")
+    assert tg.enviadas[-1] == (555, "Pronto. Alertas por Telegram ativados. Envie /ajuda para ver os comandos.")
     linha = supa.table("telegram_vinculos").select("*").eq("user_id", "u1").execute().data[0]
     assert linha["chat_id"] == 555 and linha["codigo"] is None
     assert tg.api.get("/api/telegram/status").json()["vinculado"] is True
@@ -237,7 +237,7 @@ def test_briefing_so_vai_para_quem_optou(supa, monkeypatch):
     monkeypatch.setattr(alertas, "enviar_email", lambda destino, assunto, texto, html=None: enviados.append((destino, texto, html)))
 
     resumo = briefing.enviar_briefings(agora=datetime(2026, 11, 18, 10, 30, tzinfo=timezone.utc), pausa=0)
-    assert resumo == {"destinatarios": 1, "enviados": 1, "sem_email": 0, "erros": 0}
+    assert resumo == {"destinatarios": 1, "enviados": 1, "sem_email": 0, "sem_telegram": 0, "erros": 0}
     destino, texto, html = enviados[0]
     assert destino == "ana@x.com"
     assert "SB=F fechou acima do nível" in texto and "indisponível" in texto  # dólar sem dado
@@ -275,3 +275,87 @@ def test_briefing_nao_reenvia_no_mesmo_dia(supa, monkeypatch):
     segunda = briefing.enviar_briefings(agora=agora, pausa=0)
     assert enviados == ["ana@x.com"]
     assert segunda["destinatarios"] == 0
+
+
+# ── Briefing pelo Telegram: canais independentes ───────────────────────────────
+
+AGORA_BRIEFING = datetime(2026, 11, 18, 11, 7, tzinfo=timezone.utc)
+
+
+@pytest.fixture
+def brf(supa, monkeypatch):
+    """Canais simulados: `falhar` diz quais levantam erro (com o token na mensagem, como no requests)."""
+    c = SimpleNamespace(emails=[], telegram=[], falhar=set(), montagens=0)
+    supa.auth = SimpleNamespace(admin=SimpleNamespace(
+        get_user_by_id=lambda uid: SimpleNamespace(user=SimpleNamespace(email=f"{uid}@x.com"))))
+
+    def comum(hoje):
+        c.montagens += 1
+        return {"acucar": None, "dolar": None, "focus": {}, "manchetes": None}
+
+    def enviar(canal, lista, destino, texto):
+        if canal in c.falhar:
+            raise RuntimeError("falha em https://api.telegram.org/bot123:TOKEN/sendMessage")
+        lista.append((destino, texto))
+
+    monkeypatch.setattr(briefing, "conteudo_comum", comum)
+    monkeypatch.setattr(alertas, "enviar_email", lambda d, assunto, texto, html=None: enviar("email", c.emails, d, texto))
+    monkeypatch.setattr(telegram_bot, "enviar_mensagem", lambda d, texto: enviar("telegram", c.telegram, d, texto))
+
+    def pref(uid, chat=None, **colunas):
+        supa.table("preferencias_usuario").insert({"user_id": uid, **colunas}).execute()
+        if chat:
+            supa.table("telegram_vinculos").insert({"user_id": uid, "chat_id": chat}).execute()
+
+    c.pref = pref
+    c.rodar = lambda: briefing.enviar_briefings(agora=AGORA_BRIEFING, pausa=0)
+    return c
+
+
+def test_briefing_so_telegram(brf):
+    brf.pref("ana", chat=555, briefing_email=False, briefing_telegram=True)
+    brf.pref("bia", chat=666, briefing_email=False, briefing_telegram=False)  # vinculada, mas não optou
+    assert brf.rodar() == {"destinatarios": 1, "enviados": 1, "sem_email": 0, "sem_telegram": 0, "erros": 0}
+    assert [d for d, _ in brf.telegram] == [555] and brf.emails == []
+    assert brf.telegram[0][1].startswith("Briefing do mercado, 18/11/2026")
+    assert brf.rodar()["destinatarios"] == 0 and len(brf.telegram) == 1
+
+
+def test_briefing_pelos_dois_canais(brf):
+    brf.pref("ana", chat=555, briefing_email=True, briefing_telegram=True)
+    brf.pref("bia", chat=666, briefing_email=True, briefing_telegram=True)
+    assert brf.rodar()["enviados"] == 4
+    assert [d for d, _ in brf.emails] == ["ana@x.com", "bia@x.com"] and [d for d, _ in brf.telegram] == [555, 666]
+    assert brf.montagens == 1
+
+
+@pytest.mark.parametrize("ruim, bom", [("telegram", "emails"), ("email", "telegram")])
+def test_briefing_falha_num_canal_nao_afeta_o_outro(brf, caplog, ruim, bom):
+    brf.pref("ana", chat=555, briefing_email=True, briefing_telegram=True)
+    brf.falhar = {ruim}
+    resumo = brf.rodar()
+    assert resumo["enviados"] == 1 and resumo["erros"] == 1 and len(getattr(brf, bom)) == 1
+    if ruim == "telegram":
+        assert "falha no envio pelo Telegram" in caplog.text and "TOKEN" not in caplog.text
+
+    brf.falhar = set()
+    assert brf.rodar() == {"destinatarios": 1, "enviados": 1, "sem_email": 0, "sem_telegram": 0, "erros": 0}
+    assert len(brf.emails) == 1 and len(brf.telegram) == 1
+
+
+def test_briefing_telegram_sem_vinculo_nao_cai_no_email(brf):
+    brf.pref("ana", briefing_email=False, briefing_telegram=True)
+    assert brf.rodar() == {"destinatarios": 1, "enviados": 0, "sem_email": 0, "sem_telegram": 1, "erros": 0}
+    assert brf.emails == [] and brf.telegram == []
+
+
+def test_telegram_corta_texto_longo(monkeypatch):
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "123:TOKEN")
+    textos = []
+    monkeypatch.setattr(telegram_bot.requests, "post", lambda url, json, timeout: (
+        textos.append(json["text"]), SimpleNamespace(status_code=200))[1])
+    telegram_bot.enviar_mensagem(555, "a" * 4096)
+    telegram_bot.enviar_mensagem(555, "📈 açúcar " * 1000)
+    assert textos[0] == "a" * 4096
+    assert 4000 < len(textos[1].encode("utf-16-le")) // 2 <= 4096
+    assert textos[1].endswith("\n[mensagem cortada]")

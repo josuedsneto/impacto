@@ -8,25 +8,39 @@ import { formatDate } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
-/** Interruptor do briefing diário (BRF-01). RLS garante que só a linha do próprio usuário é lida e gravada. */
-export function BriefingToggle() {
-  const [ativo, setAtivo] = useState<boolean | null>(null);
+const CANAIS_BRIEFING = [
+  { coluna: "briefing_email", rotulo: "Receber briefing diário por e-mail" },
+  { coluna: "briefing_telegram", rotulo: "Receber briefing diário por Telegram" },
+] as const;
+type PrefsBriefing = Record<(typeof CANAIS_BRIEFING)[number]["coluna"], boolean>;
+
+/** Interruptores do briefing diário (BRF-01). RLS garante que só a linha do próprio usuário é lida e gravada. */
+export function BriefingToggle({ telegramVinculado }: { telegramVinculado: boolean }) {
+  const [prefs, setPrefs] = useState<PrefsBriefing | null>(null);
+  const [falhou, setFalhou] = useState(false);
   const [salvando, setSalvando] = useState(false);
 
   useEffect(() => {
-    const supa = createClient();
-    supa.auth.getUser().then(async ({ data }) => {
-      if (!data.user) return setAtivo(false);
-      const { data: linha } = await supa
+    async function ler() {
+      const supa = createClient();
+      const { data } = await supa.auth.getUser();
+      if (!data.user) return setFalhou(true);
+      // "*": se a coluna do Telegram ainda não existir, a preferência do e-mail continua sendo lida.
+      const { data: linha, error } = await supa
         .from("preferencias_usuario")
-        .select("briefing_email")
+        .select("*")
         .eq("user_id", data.user.id)
         .maybeSingle();
-      setAtivo(Boolean(linha?.briefing_email));
-    });
+      if (error) return setFalhou(true);
+      setPrefs({
+        briefing_email: Boolean(linha?.briefing_email),
+        briefing_telegram: Boolean(linha?.briefing_telegram),
+      });
+    }
+    ler().catch(() => setFalhou(true));
   }, []);
 
-  async function alternar(novo: boolean) {
+  async function alternar(coluna: keyof PrefsBriefing, novo: boolean) {
     setSalvando(true);
     const supa = createClient();
     const { data } = await supa.auth.getUser();
@@ -35,13 +49,14 @@ export function BriefingToggle() {
       setSalvando(false);
       return;
     }
+    // Só a coluna alterada: o upsert preserva o outro interruptor.
     const { error } = await supa
       .from("preferencias_usuario")
-      .upsert({ user_id: data.user.id, briefing_email: novo, updated_at: new Date().toISOString() });
+      .upsert({ user_id: data.user.id, [coluna]: novo, updated_at: new Date().toISOString() });
     if (error) {
       toast.error("Não foi possível salvar. Tente novamente.");
     } else {
-      setAtivo(novo);
+      setPrefs((p) => p && { ...p, [coluna]: novo });
       toast.success(novo ? "Briefing diário ativado." : "Briefing diário desativado.");
     }
     setSalvando(false);
@@ -53,20 +68,34 @@ export function BriefingToggle() {
         <CardTitle>Briefing diário</CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
-        <label className="flex items-center justify-between gap-4">
-          <span className="text-sm">Receber briefing diário por e-mail</span>
-          <input
-            type="checkbox"
-            role="switch"
-            aria-label="Receber briefing diário por e-mail"
-            checked={ativo ?? false}
-            disabled={ativo === null || salvando}
-            onChange={(ev) => alternar(ev.target.checked)}
-            className="size-4 accent-current"
-          />
-        </label>
+        {falhou && (
+          <span className="text-sm text-muted-foreground">Não foi possível carregar suas preferências. Recarregue a página.</span>
+        )}
+        {!falhou && CANAIS_BRIEFING.map(({ coluna, rotulo }) => {
+          const ativo = prefs?.[coluna] ?? false;
+          const semVinculo = coluna === "briefing_telegram" && !telegramVinculado && !ativo;
+          return (
+            <label key={coluna} className="flex items-center justify-between gap-4">
+              <span className="text-sm">
+                {rotulo}
+                {prefs && semVinculo && (
+                  <span className="block text-xs text-muted-foreground">Vincule o Telegram nesta página para ativar.</span>
+                )}
+              </span>
+              <input
+                type="checkbox"
+                role="switch"
+                aria-label={rotulo}
+                checked={ativo}
+                disabled={prefs === null || salvando || semVinculo}
+                onChange={(ev) => alternar(coluna, ev.target.checked)}
+                className="size-4 accent-current"
+              />
+            </label>
+          );
+        })}
         <p className="text-xs text-muted-foreground">
-          Chega em dias úteis, entre 7h e 8h da manhã (horário de Brasília). Traz cotação do açúcar e do dólar, expectativas do Focus, as principais notícias e os alertas do último pregão.
+          Chega em dias úteis, de manhã, até por volta das 8h30 (horário de Brasília). Traz cotação do açúcar e do dólar, expectativas do Focus, as principais notícias e os alertas do último pregão.
         </p>
       </CardContent>
     </Card>
