@@ -1,0 +1,27 @@
+# Dispara os alertas no Render Free, que dorme: aqui dá para esperar a API acordar (o cron da Vercel desiste em 55 s).
+# Os horários não coincidem com os da Vercel (21h-21h59 UTC). Repetir o job no mesmo dia não duplica alertas.
+name: alertas
+
+on:
+  schedule:
+    - cron: "7 22 * * 1-5" # 19h07 de Brasília, depois do fechamento
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency: alertas
+
+jobs:
+  disparar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      API: https://impacto-1.onrender.com
+      JOBS_SECRET: ${{ secrets.JOBS_SECRET }}
+    steps:
+      - name: Acordar a API
+        run: curl -sS -o /dev/null --max-time 180 "$API/" || true
+      - name: Avaliar alertas
+        run: |
+          curl -sS --fail-with-body --max-time 240 --retry 2 --retry-delay 20 \
+            -X POST -H "X-Job-Secret: $JOBS_SECRET" "$API/api/jobs/alertas"
