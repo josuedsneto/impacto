@@ -2,11 +2,14 @@
 
 Sem TELEGRAM_BOT_TOKEN o canal fica indisponível: o envio levanta TelegramNaoConfigurado.
 """
+import logging
 import os
 import secrets
 from datetime import datetime, timedelta, timezone
 
 import requests
+
+logging.getLogger("urllib3").setLevel(logging.INFO)  # em DEBUG, o urllib3 loga a URL, que contém o token
 
 ALFABETO_CODIGO = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  # sem 0/O/1/I, para ditar sem erro
 VALIDADE_CODIGO = timedelta(minutes=15)
@@ -26,14 +29,35 @@ def novo_codigo() -> tuple[str, datetime]:
     return codigo, datetime.now(timezone.utc) + VALIDADE_CODIGO
 
 
-def enviar_mensagem(chat_id: int, texto: str) -> None:
+def enviar_mensagem(chat_id: int, texto: str, reply_markup: dict | None = None) -> None:
     token = os.getenv("TELEGRAM_BOT_TOKEN")
     if not token:
         raise TelegramNaoConfigurado("Telegram não configurado (TELEGRAM_BOT_TOKEN ausente).")
     r = requests.post(
         f"https://api.telegram.org/bot{token}/sendMessage",
-        json={"chat_id": chat_id, "text": texto},
+        json={"chat_id": chat_id, "text": texto, **({"reply_markup": reply_markup} if reply_markup else {})},
         timeout=15,
     )
     if r.status_code >= 300:
         raise RuntimeError(f"Telegram respondeu {r.status_code}")
+
+
+def _chamar(metodo: str, corpo: dict) -> None:
+    token = os.getenv("TELEGRAM_BOT_TOKEN")
+    if not token:
+        raise TelegramNaoConfigurado("Telegram não configurado (TELEGRAM_BOT_TOKEN ausente).")
+    try:
+        r = requests.post(f"https://api.telegram.org/bot{token}/{metodo}", json=corpo, timeout=15)
+    except requests.RequestException as exc:  # o texto original traz a URL com o token
+        raise RuntimeError(f"Falha ao chamar o Telegram: {type(exc).__name__}") from None
+    if r.status_code >= 300:
+        raise RuntimeError(f"Telegram respondeu {r.status_code}")
+
+
+def editar_mensagem(chat_id: int, message_id: int, texto: str, reply_markup: dict) -> None:
+    _chamar("editMessageText", {"chat_id": chat_id, "message_id": message_id, "text": texto[:4096],
+                                "reply_markup": reply_markup})
+
+
+def responder_botao(callback_id: str, texto: str = "") -> None:
+    _chamar("answerCallbackQuery", {"callback_query_id": callback_id, "text": texto})
