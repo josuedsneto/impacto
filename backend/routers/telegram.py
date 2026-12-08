@@ -17,6 +17,7 @@ from starlette.background import BackgroundTask
 import market_cache
 import telegram_bot
 import telegram_comandos
+import telegram_teclado
 from auth import get_current_user
 from limiter import limiter
 
@@ -27,10 +28,10 @@ router = APIRouter(prefix="/api/telegram", tags=["telegram"])
 START_RE = re.compile(r"^/start(?:@\w+)?\s+([A-Za-z0-9]{8})$", re.IGNORECASE)
 
 
-def _responder(chat_id: int, texto: str) -> None:
+def _responder(chat_id: int, texto: str, teclado: dict | None = None) -> None:
     """Resposta ao chat. Falha de envio não derruba o webhook (Telegram reenviaria a mensagem)."""
     try:
-        telegram_bot.enviar_mensagem(chat_id, texto)
+        telegram_bot.enviar_mensagem(chat_id, texto, reply_markup=teclado)
     except Exception:
         logger.warning("Não foi possível responder ao chat do Telegram")
 
@@ -102,6 +103,9 @@ def webhook(
             logger.warning("Falha ao vincular o Telegram: %s", type(exc).__name__)
             _responder(chat_id, telegram_comandos.MSG_FALHA)
             return {"ok": True}
+    rotulo = telegram_teclado.comando_do_rotulo(texto)  # botão do teclado fixo vira o comando
+    if rotulo:
+        return _depois(telegram_comandos.tratar_comando, chat_id, f"/{rotulo}")
     if telegram_comandos.COMANDO_RE.match(texto):
         return _depois(telegram_comandos.tratar_comando, chat_id, texto)
     return {"ok": True}  # texto que não é comando é ignorado
@@ -142,7 +146,9 @@ def _vincular(chat_id: int, codigo: str) -> dict:
         _responder(chat_id, "Este Telegram já está vinculado a outra conta.")
         return {"ok": True}
     if usado:
-        _responder(chat_id, "Pronto. Alertas por Telegram ativados. Envie /ajuda para ver os comandos.")
+        _responder(chat_id, "Pronto. Alertas por Telegram ativados. Envie /ajuda para ver os comandos.",
+                   telegram_teclado.TECLADO)
+        return JSONResponse({"ok": True}, background=BackgroundTask(telegram_teclado.atualizar_comandos))
     else:
         _responder(chat_id, "Código inválido ou expirado. Gere outro na tela de alertas.")
     return {"ok": True}

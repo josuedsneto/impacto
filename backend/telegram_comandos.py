@@ -1,4 +1,4 @@
-"""Comandos do bot do Telegram: /cotacao, /alerta, /alertas, /posicao, /briefing e /ajuda.
+"""Comandos do bot do Telegram: /cotacao, /alerta, /alertas, /posicao, /briefing, /semana e /ajuda.
 
 O backend usa a service role (ignora o RLS): a pessoa é só o user_id vinculado ao chat_id, e toda
 consulta filtra por ele. Tudo aqui roda depois da resposta do webhook e nunca levanta exceção.
@@ -21,6 +21,7 @@ import alertas
 import briefing
 import market_cache
 import telegram_bot
+import telegram_teclado
 from routers import alertas as rotas_alertas
 from routers.painel import secao_posicoes
 
@@ -48,7 +49,10 @@ AJUDA = (
     "/alerta: cria um alerta de preço. Ex.: /alerta dolar acima 5,80\n"
     "/alertas: lista os seus alertas, para pausar ou apagar\n"
     "/posicao: % fixado da safra contra a política de cada usina\n"
+    "/fixar: registra uma fixação de açúcar. Ex.: /fixar 500t 18,20\n"
     "/briefing: envia o resumo do mercado agora\n"
+    "/menu: mostra os botões de atalho\n"
+    "/semana: resumo da semana: mercado, posição e quanto falta fixar\n"
     "/ajuda: mostra esta lista"
 )
 USO_ALERTA = (
@@ -130,11 +134,13 @@ def _partes(texto: str) -> list[str]:
     return [p for p in [*partes, texto] if p.strip()]
 
 
-def _enviar(chat_id: int, texto: str, botoes: list | None = None) -> None:
+def _enviar(chat_id: int, texto: str, botoes: list | None = None, teclado: dict | None = None) -> None:
     partes = _partes(texto)
     for i, parte in enumerate(partes, start=1):
         if botoes and i == len(partes):
             telegram_bot.enviar_mensagem(chat_id, parte, reply_markup={"inline_keyboard": botoes})
+        elif teclado and i == len(partes):
+            telegram_bot.enviar_mensagem(chat_id, parte, reply_markup=teclado)
         else:
             telegram_bot.enviar_mensagem(chat_id, parte)
 
@@ -215,11 +221,16 @@ def _alerta(user: dict, chat_id: int, args: str):
     if nivel is None:
         return USO_ALERTA, None
     ativo, direcao = m.group(1), m.group(2).lower()
+    return _criar_alerta(user, APELIDOS.get(_normalizar(ativo), ativo), direcao, nivel), None
+
+
+def _criar_alerta(user: dict, ticker: str, direcao: str, nivel: float) -> str:
+    """Cria o alerta de preço pelo Telegram e devolve o texto do resultado."""
     try:
-        body = rotas_alertas.RegraIn(tipo="preco_cruza", ticker=APELIDOS.get(_normalizar(ativo), ativo),
+        body = rotas_alertas.RegraIn(tipo="preco_cruza", ticker=ticker,
                                      params={"nivel": nivel, "direcao": direcao}, canal="telegram")
     except ValidationError:
-        return USO_ALERTA, None
+        return USO_ALERTA
     regra = rotas_alertas.criar_regra(body, user)
     texto = f"Alerta criado: {_descrever(regra)}."
     if regra.get("ultimo_estado") is True:
@@ -228,7 +239,7 @@ def _alerta(user: dict, chat_id: int, args: str):
                   f"para {volta} dele e cruzar de novo.")
     elif regra.get("ultimo_estado") is None:
         texto += f"\n\nNão encontrei preço de {regra['ticker']} agora. Confira se o código está certo."
-    return texto, None
+    return texto
 
 
 def _alertas(user: dict, chat_id: int, args: str):
@@ -279,19 +290,29 @@ def _briefing(user: dict, chat_id: int, args: str):
     return re.sub(r"([+-]\d+)\.(\d+%)", r"\1,\2", texto), None  # variação sai com ponto decimal em montar
 
 
+def _semana(user: dict, chat_id: int, args: str):
+    import resumo_semanal  # ele importa este módulo
+    return resumo_semanal.comando(user, chat_id)
+
+
 COMANDOS = {
     "cotacao": _cotacao, "alerta": _alerta, "alertas": _alertas, "posicao": _posicao, "briefing": _briefing,
+    "menu": telegram_teclado.menu,
+    "semana": _semana,
 }
 
 
 def _executar(chat_id: int, nome: str, args: str):
-    if nome in ("ajuda", "help", "start"):
-        return AJUDA, None
+    """(texto, botoes, vinculado). O teclado fixo só vai a quem está vinculado."""
     user = _usuario(chat_id)
+    if nome in ("ajuda", "help", "start"):
+        return AJUDA, None, user is not None
     if not user:
-        return MSG_VINCULE, None
+        return MSG_VINCULE, None, False
     comando = COMANDOS.get(nome)
-    return comando(user, chat_id, args) if comando else (MSG_DESCONHECIDO, None)
+    if not comando:
+        return MSG_DESCONHECIDO, None, True
+    return (*comando(user, chat_id, args), True)
 
 
 def tratar_comando(chat_id: int, texto: str) -> None:
@@ -301,17 +322,21 @@ def tratar_comando(chat_id: int, texto: str) -> None:
             _seguro(_enviar, chat_id, MSG_LIMITE)
         return
     nome, args = COMANDO_RE.match(texto).groups()
+    resposta, botoes, vinculado = MSG_FALHA, None, False
     try:
-        resposta, botoes = _executar(chat_id, _normalizar(nome), (args or "").strip())
+        resposta, botoes, vinculado = _executar(chat_id, _normalizar(nome), (args or "").strip())
     except HTTPException as exc:  # texto em português, pensado para o usuário
-        resposta, botoes = str(exc.detail), None
+        resposta = str(exc.detail)
     except Exception as exc:
         _registrar(exc)
-        resposta, botoes = MSG_FALHA, None
-    _seguro(_enviar, chat_id, resposta, botoes)
+    teclado = telegram_teclado.TECLADO if vinculado and not botoes else None
+    _seguro(_enviar, chat_id, resposta, botoes, teclado)
 
 
 # ── Botões (callback_query) ────────────────────────────────────────────────────
+
+# ação → função(user, chat_id, message_id, alvo) que devolve o aviso curto. callback_data: "ação:alvo", até 64 bytes.
+BOTOES = {}
 
 def _acao_botao(chat_id: int, message_id, dados: str) -> str:
     """Executa o botão e devolve o aviso curto. Regra de outra pessoa dá o mesmo 404 de uma inexistente."""
@@ -319,6 +344,8 @@ def _acao_botao(chat_id: int, message_id, dados: str) -> str:
     if not user:
         return MSG_VINCULE
     acao, _, alvo = dados.partition(":")
+    if acao in BOTOES:
+        return BOTOES[acao](user, chat_id, message_id, alvo)
     try:
         rule_id = UUID(alvo)
     except ValueError:
@@ -363,3 +390,7 @@ def tratar_botao(callback: dict) -> None:
         _registrar(exc)
     if isinstance(callback.get("id"), str):
         _seguro(telegram_bot.responder_botao, callback["id"], aviso[:200])
+
+
+import telegram_alertas  # noqa: E402,F401 (no fim: importa este módulo e registra os botões do alerta)
+import telegram_fixar  # noqa: E402,F401  (no fim: registra-se em COMANDOS e BOTOES)

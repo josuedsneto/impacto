@@ -207,15 +207,23 @@ def _linha(body: PosicaoIn, usina_id: str, user_id: str) -> dict:
     return d
 
 
+def inserir_posicao(body: PosicaoCreate, user: dict, pos_id: Optional[str] = None) -> None:
+    """Confere a associação e grava. Usada pela API e pelo /fixar do Telegram, que define o id (não duplica)."""
+    supa = market_cache.supa_client()
+    if not _membro(supa, user["id"], body.usina_id):
+        raise HTTPException(status_code=403, detail=MSG_SEM_ACESSO)
+    linha = _linha(body, body.usina_id, user["id"])
+    if pos_id:
+        linha["id"] = pos_id
+    supa.table("posicoes").insert(linha).execute()
+
+
 # ── Endpoints ──────────────────────────────────────────────────────────────────
 
 @router.post("/posicoes", status_code=201)
 @limiter.limit("20/minute")
 def criar_posicao(request: Request, body: PosicaoCreate, user: Annotated[dict, Depends(get_current_user)]):
-    supa = market_cache.supa_client()
-    if not _membro(supa, user["id"], body.usina_id):
-        raise HTTPException(status_code=403, detail=MSG_SEM_ACESSO)
-    supa.table("posicoes").insert(_linha(body, body.usina_id, user["id"])).execute()
+    inserir_posicao(body, user)
     return {"ok": True}
 
 
