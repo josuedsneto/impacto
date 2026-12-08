@@ -178,7 +178,7 @@ def test_vinculo_completo_grava_chat_e_consome_codigo(tg, supa):
     h = {"X-Telegram-Bot-Api-Secret-Token": "webhook-secreto"}
     r = tg.api.post("/api/telegram/webhook", json=_update(f"/start {codigo}"), headers=h)
     assert r.status_code == 200
-    assert tg.enviadas[-1] == (555, "Pronto. Alertas por Telegram ativados.")
+    assert tg.enviadas[-1] == (555, "Pronto. Alertas por Telegram ativados. Envie /ajuda para ver os comandos.")
     linha = supa.table("telegram_vinculos").select("*").eq("user_id", "u1").execute().data[0]
     assert linha["chat_id"] == 555 and linha["codigo"] is None
     assert tg.api.get("/api/telegram/status").json()["vinculado"] is True

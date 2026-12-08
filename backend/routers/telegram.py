@@ -1,7 +1,7 @@
 """Vínculo do Telegram por código (alertas-v2, ALE-09, DEC-23).
 
 Usuário gera código na tela e manda `/start CODIGO` ao bot. O webhook valida o secret do header,
-consome o código numa única operação e grava o chat_id.
+consome o código numa única operação e grava o chat_id. Os demais comandos ficam em telegram_comandos.
 """
 import hmac
 import logging
@@ -11,9 +11,12 @@ from datetime import datetime, timezone
 from typing import Annotated, Optional
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
+from fastapi.responses import JSONResponse
+from starlette.background import BackgroundTask
 
 import market_cache
 import telegram_bot
+import telegram_comandos
 from auth import get_current_user
 from limiter import limiter
 
@@ -21,7 +24,7 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/telegram", tags=["telegram"])
 
-START_RE = re.compile(r"^/start(?:@\w+)?\s+([A-Za-z0-9]{8})$")
+START_RE = re.compile(r"^/start(?:@\w+)?\s+([A-Za-z0-9]{8})$", re.IGNORECASE)
 
 
 def _responder(chat_id: int, texto: str) -> None:
@@ -74,20 +77,42 @@ def webhook(
     ):
         raise HTTPException(401, "Segredo do webhook inválido.")
 
-    mensagem = update.get("message") or {}
-    chat = mensagem.get("chat") or {}
-    chat_id = chat.get("id")
-    if not chat_id:
+    if telegram_comandos.repetido(update.get("update_id")):
+        return {"ok": True}
+    callback = update.get("callback_query")
+    if isinstance(callback, dict):
+        return _depois(telegram_comandos.tratar_botao, callback)
+
+    mensagem = update.get("message")
+    chat = mensagem.get("chat") if isinstance(mensagem, dict) else None
+    chat_id = chat.get("id") if isinstance(chat, dict) else None
+    if not chat_id or not isinstance(chat_id, int):
         return {"ok": True}
     if chat.get("type") != "private":
         _responder(chat_id, "Use o bot em conversa privada para vincular os alertas.")
         return {"ok": True}
 
-    m = START_RE.match((mensagem.get("text") or "").strip())
-    if not m:
-        return {"ok": True}  # outras mensagens são ignoradas
-    codigo = m.group(1).upper()
+    texto = mensagem.get("text")
+    texto = texto.strip() if isinstance(texto, str) else ""
+    m = START_RE.match(texto)
+    if m:
+        try:
+            return _vincular(chat_id, m.group(1).upper())
+        except Exception as exc:
+            logger.warning("Falha ao vincular o Telegram: %s", type(exc).__name__)
+            _responder(chat_id, telegram_comandos.MSG_FALHA)
+            return {"ok": True}
+    if telegram_comandos.COMANDO_RE.match(texto):
+        return _depois(telegram_comandos.tratar_comando, chat_id, texto)
+    return {"ok": True}  # texto que não é comando é ignorado
 
+
+def _depois(fn, *args) -> JSONResponse:
+    """Responde 200 já e executa em seguida (preços e notícias demoram; o Telegram reenviaria)."""
+    return JSONResponse({"ok": True}, background=BackgroundTask(fn, *args))
+
+
+def _vincular(chat_id: int, codigo: str) -> dict:
     db = market_cache.supa_client()
     agora = datetime.now(timezone.utc).isoformat()
     dono = (
@@ -117,7 +142,7 @@ def webhook(
         _responder(chat_id, "Este Telegram já está vinculado a outra conta.")
         return {"ok": True}
     if usado:
-        _responder(chat_id, "Pronto. Alertas por Telegram ativados.")
+        _responder(chat_id, "Pronto. Alertas por Telegram ativados. Envie /ajuda para ver os comandos.")
     else:
         _responder(chat_id, "Código inválido ou expirado. Gere outro na tela de alertas.")
     return {"ok": True}

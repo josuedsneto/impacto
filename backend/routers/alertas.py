@@ -69,6 +69,11 @@ def listar(user: Annotated[dict, Depends(get_current_user)]):
 @router.post("", status_code=201)
 @limiter.limit("30/minute")
 def criar(request: Request, body: RegraIn, user: Annotated[dict, Depends(get_current_user)]):
+    return criar_regra(body, user)
+
+
+def criar_regra(body: RegraIn, user: dict) -> dict:
+    """Regras de criação, as mesmas para a API e para o bot do Telegram."""
     db = market_cache.supa_client()
     ticker, params = _validar_regra(body, db, user)
     atuais = db.table("alert_rules").select("id").eq("user_id", user["id"]).execute().data or []
