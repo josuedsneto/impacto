@@ -220,11 +220,16 @@ def _alerta(user: dict, chat_id: int, args: str):
     if nivel is None:
         return USO_ALERTA, None
     ativo, direcao = m.group(1), m.group(2).lower()
+    return _criar_alerta(user, APELIDOS.get(_normalizar(ativo), ativo), direcao, nivel), None
+
+
+def _criar_alerta(user: dict, ticker: str, direcao: str, nivel: float) -> str:
+    """Cria o alerta de preço pelo Telegram e devolve o texto do resultado."""
     try:
-        body = rotas_alertas.RegraIn(tipo="preco_cruza", ticker=APELIDOS.get(_normalizar(ativo), ativo),
+        body = rotas_alertas.RegraIn(tipo="preco_cruza", ticker=ticker,
                                      params={"nivel": nivel, "direcao": direcao}, canal="telegram")
     except ValidationError:
-        return USO_ALERTA, None
+        return USO_ALERTA
     regra = rotas_alertas.criar_regra(body, user)
     texto = f"Alerta criado: {_descrever(regra)}."
     if regra.get("ultimo_estado") is True:
@@ -233,7 +238,7 @@ def _alerta(user: dict, chat_id: int, args: str):
                   f"para {volta} dele e cruzar de novo.")
     elif regra.get("ultimo_estado") is None:
         texto += f"\n\nNão encontrei preço de {regra['ticker']} agora. Confira se o código está certo."
-    return texto, None
+    return texto
 
 
 def _alertas(user: dict, chat_id: int, args: str):
@@ -384,3 +389,6 @@ def tratar_botao(callback: dict) -> None:
         _registrar(exc)
     if isinstance(callback.get("id"), str):
         _seguro(telegram_bot.responder_botao, callback["id"], aviso[:200])
+
+
+import telegram_alertas  # noqa: E402,F401 (no fim: importa este módulo e registra os botões do alerta)
