@@ -227,11 +227,17 @@ def _eventos(grupo: dict, ontem) -> list[dict]:
 def enviar_briefings(db, grupos: list[dict], comum: dict, hoje, ontem) -> dict:
     """Briefing diário nos grupos ligados (job das 8h02). Só mercado e alertas do grupo; um por dia."""
     resumo = {"enviados": 0, "erros": 0}
+    dia = hoje.isoformat()
     for g in grupos:
         try:
-            telegram_bot.enviar_mensagem(g["chat_id"], tc._texto_briefing(_eventos(g, ontem), hoje, ontem, comum))
-            db.table("telegram_grupos").update({"briefing_ultimo_envio": hoje.isoformat()}).eq(
-                "chat_id", g["chat_id"]).execute()
+            texto, anterior = tc._texto_briefing(_eventos(g, ontem), hoje, ontem, comum), g.get("briefing_ultimo_envio")
+            if not briefing.reservar(db, "telegram_grupos", "chat_id", g["chat_id"], "briefing_ultimo_envio", dia):
+                continue  # outra rodada já enviou ou está enviando
+            try:
+                telegram_bot.enviar_mensagem(g["chat_id"], texto)
+            except Exception:
+                briefing.liberar(db, "telegram_grupos", "chat_id", g["chat_id"], "briefing_ultimo_envio", dia, anterior)
+                raise
             resumo["enviados"] += 1
         except Exception as exc:  # o texto pode trazer a URL com o token
             tc._registrar(exc)
