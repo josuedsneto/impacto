@@ -205,14 +205,18 @@ def _usuario(chat_id: int) -> dict | None:
 
 def _cotacao(user: dict, chat_id: int, args: str):
     linhas = []
+    mercados = {t: briefing._mercado(t, _hoje()) for t in ("SB=F", "USDBRL=X", "CL=F")}
     for ticker, formato in (("SB=F", "{} ¢/lb"), ("USDBRL=X", "R$ {}"), ("CL=F", "US$ {}")):
-        m = briefing._mercado(ticker, _hoje())
+        m = mercados[ticker]
         if not m:
             linhas.append(f"{NOMES[ticker]}: {briefing.INDISPONIVEL}")
             continue
         sinal = "-" if m["var"] < 0 else "+"
         linhas.append(f"{NOMES[ticker]}: {formato.format(_nivel(m['spot']))} "
                       f"({sinal}{_pct(abs(m['var']), 2)}) em {alertas._data_br(m['data'])}")
+    sb, fx = mercados["SB=F"], mercados["USDBRL=X"]
+    if sb and fx:  # logo após açúcar e dólar
+        linhas.insert(2, briefing.texto_acucar_reais(briefing.acucar_em_reais(sb["spot"], fx["spot"])))
     return "\n".join(linhas), None
 
 

@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { ordenar, URGENCIA, variacoes } from "./painel";
+import { ordenar, textoAcucarReais, URGENCIA, variacoes } from "./painel";
 import { leituraPosicaoPolitica } from "./leitura";
+
+describe("açúcar em reais (painel)", () => {
+  it("mostra R$/t e R$/saca em formato brasileiro", () => {
+    const texto = textoAcucarReais({ t: 2292.8048, saca: 114.64024, data: "2026-12-08" });
+    expect(texto.replace(/\s/g, " ")).toBe("Em reais: R$ 2.292,80/t (R$ 114,64/saca)");
+  });
+});
 
 describe("ordem de urgência dos cartões (PNL-13, AC-3)", () => {
   it("fixa a ordem do pedido", () => {

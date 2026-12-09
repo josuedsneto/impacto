@@ -6,7 +6,7 @@ import { NewsFeed } from "@/components/dashboard/NewsFeed";
 import { FocusWidget } from "@/components/dashboard/FocusWidget";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { ErrorState } from "@/components/ui/feedback";
-import { CartaoAlertas, CartaoAnalises, CartaoFaixaDolar, CartaoPosicoes, RodapeMercado } from "@/components/painel/Cartoes";
+import { CartaoAlertas, CartaoAnalises, CartaoFaixaDolar, CartaoPosicoes, LinhaAcucarReais, RodapeMercado } from "@/components/painel/Cartoes";
 import { getFocus, getPainelHoje, getPrecos } from "@/lib/dados-servidor";
 import { ordenar, variacoes } from "@/lib/painel";
 import type { Secao } from "@/lib/types/api";
@@ -48,6 +48,7 @@ export default async function DashboardPage() {
         <div className="grid gap-4 md:grid-cols-2">
           <div>
             {sugar.ok ? <PriceCard label="Açúcar NY nº 11" exchange="ICE Futures · SB=F" tipo="cents" rows={sugar.dados} /> : <ErrorState mensagem="Não foi possível carregar a cotação do açúcar." />}
+            <LinhaAcucarReais s={p?.acucar_reais} />
             <RodapeMercado semana={varSugar?.semana ?? null} />
           </div>
           <div>
