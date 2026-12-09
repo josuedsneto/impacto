@@ -105,7 +105,11 @@ export function BriefingToggle({ telegramVinculado }: { telegramVinculado: boole
 interface StatusTelegram {
   disponivel: boolean;
   vinculado: boolean;
+  username: string | null;
 }
+
+const INTERVALO_VERIFICACAO_MS = 3000;
+const MAX_VERIFICACOES = 40; // 40 × 3 s = 2 min
 
 /** Vínculo do Telegram por código (ALE-09). `onMudou` avisa a tela para atualizar as opções de canal. */
 export function TelegramVinculo({ onMudou }: { onMudou: (vinculado: boolean) => void }) {
@@ -121,6 +125,28 @@ export function TelegramVinculo({ onMudou }: { onMudou: (vinculado: boolean) => 
       .catch(() => setStatus({ disponivel: false, vinculado: false }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Depois de gerar o código, confere o vínculo sozinho por até 2 min. Limpa ao desmontar.
+  useEffect(() => {
+    if (!codigo) return;
+    let tentativas = 0;
+    const id = setInterval(async () => {
+      tentativas += 1;
+      if (tentativas > MAX_VERIFICACOES) return clearInterval(id);
+      try {
+        const s = await apiFetch<StatusTelegram>("/api/telegram/status");
+        if (!s.vinculado) return;
+        clearInterval(id);
+        setStatus(s);
+        onMudou(true);
+        toast.success("Telegram ligado.");
+      } catch {
+        // falha pontual: tenta de novo no próximo ciclo
+      }
+    }, INTERVALO_VERIFICACAO_MS);
+    return () => clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [codigo]);
 
   async function gerar() {
     try {
@@ -165,7 +191,7 @@ export function TelegramVinculo({ onMudou }: { onMudou: (vinculado: boolean) => 
         )}
         {status?.disponivel && status.vinculado && (
           <>
-            <span>Telegram vinculado. Alertas com canal Telegram chegam no chat do bot.</span>
+            <span>Telegram ligado. Alertas com canal Telegram chegam no chat do bot.</span>
             <Button variant="outline" size="sm" className="w-fit" onClick={desvincular}>Desvincular</Button>
           </>
         )}
@@ -184,8 +210,20 @@ export function TelegramVinculo({ onMudou }: { onMudou: (vinculado: boolean) => 
               <Button variant="outline" size="sm" onClick={gerar}>
                 {codigo ? "Gerar outro código" : "Gerar código"}
               </Button>
+              {codigo && status.username && (
+                <Button asChild size="sm">
+                  <a
+                    href={`https://t.me/${status.username}?start=${codigo.codigo}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Abrir no Telegram
+                  </a>
+                </Button>
+              )}
               {codigo && <Button variant="ghost" size="sm" onClick={verificar}>Já enviei o código</Button>}
             </div>
+            {codigo && <span className="text-xs text-muted-foreground">Vamos conferir sozinhos a cada 3 segundos, por 2 minutos.</span>}
           </>
         )}
       </CardContent>

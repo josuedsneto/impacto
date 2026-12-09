@@ -169,10 +169,18 @@ def painel_hoje(request: Request, user: Annotated[dict, Depends(get_current_user
         alertas = pool.submit(_secao, "alertas", secao_alertas, user, agora)
         posicoes = pool.submit(_secao, "posicoes", secao_posicoes, user, hoje)
         analises = pool.submit(_secao, "analises", secao_analises, user)
+        telegram = pool.submit(_secao, "telegram", secao_telegram, user)
         return {
             "gerado_em": agora.isoformat(),
             "faixa_dolar": faixa.result(),
             "alertas": alertas.result(),
             "posicoes": posicoes.result(),
             "analises": analises.result(),
+            "telegram": telegram.result(),
         }
+
+
+def secao_telegram(user: dict) -> dict:
+    db = market_cache.supa_client()
+    vinc = db.table("telegram_vinculos").select("chat_id").eq("user_id", user["id"]).execute().data or []
+    return {"vinculado": bool(vinc and vinc[0]["chat_id"])}

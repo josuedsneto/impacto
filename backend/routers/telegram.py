@@ -37,11 +37,20 @@ def _responder(chat_id: int, texto: str, teclado: dict | None = None) -> None:
         logger.warning("Não foi possível responder ao chat do Telegram")
 
 
+def vinculado(user_id: str) -> bool:
+    db = market_cache.supa_client()
+    vinc = db.table("telegram_vinculos").select("chat_id").eq("user_id", user_id).execute().data or []
+    return bool(vinc and vinc[0]["chat_id"])
+
+
 @router.get("/status")
 def status(user: Annotated[dict, Depends(get_current_user)]):
-    db = market_cache.supa_client()
-    vinc = db.table("telegram_vinculos").select("chat_id").eq("user_id", user["id"]).execute().data or []
-    return {"disponivel": telegram_bot.disponivel(), "vinculado": bool(vinc and vinc[0]["chat_id"])}
+    disponivel = telegram_bot.disponivel()
+    return {
+        "disponivel": disponivel,
+        "vinculado": vinculado(user["id"]),
+        "username": telegram_bot.username() if disponivel else None,  # sem token, nem chama o Telegram
+    }
 
 
 @router.post("/codigo")

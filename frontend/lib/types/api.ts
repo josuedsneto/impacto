@@ -95,10 +95,15 @@ export interface PainelAnalise {
   created_at: string;
 }
 
+export interface PainelTelegram {
+  vinculado: boolean;
+}
+
 export interface PainelHoje {
   gerado_em: string;
   faixa_dolar: Secao<PainelFaixaDolar>;
   alertas: Secao<PainelAlertas>;
   posicoes: Secao<PainelPosicao[]>;
   analises: Secao<PainelAnalise[]>;
+  telegram: Secao<PainelTelegram>;
 }
