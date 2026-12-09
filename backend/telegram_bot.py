@@ -92,6 +92,6 @@ def responder_botao(callback_id: str, texto: str = "") -> None:
     _chamar("answerCallbackQuery", {"callback_query_id": callback_id, "text": texto})
 
 
-def definir_comandos(comandos: list[dict]) -> None:
-    """Lista do menu "/" do Telegram (setMyCommands)."""
-    _chamar("setMyCommands", {"commands": comandos})
+def definir_comandos(comandos: list[dict], escopo: dict | None = None) -> None:
+    """Lista do menu "/" do Telegram (setMyCommands). Sem escopo, vale para o privado."""
+    _chamar("setMyCommands", {"commands": comandos, **({"scope": escopo} if escopo else {})})
