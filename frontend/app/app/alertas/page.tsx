@@ -178,15 +178,18 @@ export default function AlertasPage() {
   }
 
   const cheio = regras !== null && regras.length >= LIMITE_REGRAS;
+  const cartaoTelegram = <TelegramVinculo onMudou={setTelegramVinculado} />;
 
   return (
     <div>
       <PageHeader
         titulo="Alertas"
-        descricao="Avisos por e-mail quando um preço cruza um nível, quando a volatilidade passa do limite ou quando um indicador técnico dá sinal. Cada alerta avisa na mudança, não a cada dia enquanto a condição continua."
+        descricao="Avisos por Telegram ou e-mail quando um preço cruza um nível, quando a volatilidade passa do limite ou quando um indicador técnico dá sinal. Cada alerta avisa na mudança, não a cada dia enquanto a condição continua."
       />
 
       {erro && <ErrorState mensagem={erro} onRetry={carregar} />}
+
+      {!telegramVinculado && <div className="mb-6">{cartaoTelegram}</div>}
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <Card>
@@ -206,7 +209,7 @@ export default function AlertasPage() {
                       <TableHead>Ativo</TableHead>
                       <TableHead>Condição</TableHead>
                       <TableHead>Último disparo</TableHead>
-                      <TableHead>Ativo</TableHead>
+                      <TableHead>Ligado</TableHead>
                       <TableHead><span className="sr-only">Ações</span></TableHead>
                     </TableRow>
                   </TableHeader>
@@ -253,9 +256,9 @@ export default function AlertasPage() {
           <CardContent>
             <form onSubmit={criar} className="flex flex-col gap-4">
               <div className="flex flex-col gap-1.5">
-                <Label>Tipo</Label>
+                <Label htmlFor="tipo">Tipo</Label>
                 <Select value={tipo} onValueChange={(v) => setTipo(v as TipoAlerta)}>
-                  <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                  <SelectTrigger id="tipo" className="w-full"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     {TIPOS.map((t) => <SelectItem key={t.valor} value={t.valor}>{t.rotulo}</SelectItem>)}
                   </SelectContent>
@@ -264,9 +267,9 @@ export default function AlertasPage() {
 
               {tipo !== "posicao_limite" && (
                 <div className="flex flex-col gap-1.5">
-                  <Label>Ativo</Label>
+                  <Label htmlFor="ativo">Ativo</Label>
                   <Select value={ticker} onValueChange={setTicker}>
-                    <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                    <SelectTrigger id="ativo" className="w-full"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       {Object.entries(ATIVOS_ALERTA).map(([cod, a]) => <SelectItem key={cod} value={cod}>{a.nome}</SelectItem>)}
                       <SelectItem value={OUTRO_ATIVO}>Outro código (Yahoo Finance)</SelectItem>
@@ -294,9 +297,9 @@ export default function AlertasPage() {
 
               {(tipo === "preco_cruza" || tipo === "prob_cruzar") && (
                 <div className="flex flex-col gap-1.5">
-                  <Label>Quando o preço ficar</Label>
+                  <Label htmlFor="direcao">Quando o preço ficar</Label>
                   <Select value={direcao} onValueChange={(v) => setDirecao(v as "acima" | "abaixo")}>
-                    <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                    <SelectTrigger id="direcao" className="w-full"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="acima">Acima de</SelectItem>
                       <SelectItem value="abaixo">Abaixo de</SelectItem>
@@ -308,18 +311,18 @@ export default function AlertasPage() {
               {tipo === "sinal_tecnico" ? (
                 <>
                   <div className="flex flex-col gap-1.5">
-                    <Label>Indicador</Label>
+                    <Label htmlFor="indicador">Indicador</Label>
                     <Select value={indicador} onValueChange={(v) => setIndicador(v as IndicadorSinal)}>
-                      <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                      <SelectTrigger id="indicador" className="w-full"><SelectValue /></SelectTrigger>
                       <SelectContent>
                         {INDICADORES.map((i) => <SelectItem key={i.valor} value={i.valor}>{i.rotulo}</SelectItem>)}
                       </SelectContent>
                     </Select>
                   </div>
                   <div className="flex flex-col gap-1.5">
-                    <Label>Sentido</Label>
+                    <Label htmlFor="sentido">Sentido</Label>
                     <Select value={sentido} onValueChange={(v) => setSentido(v as SentidoSinal)}>
-                      <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                      <SelectTrigger id="sentido" className="w-full"><SelectValue /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value="compra">Compra</SelectItem>
                         <SelectItem value="venda">Venda</SelectItem>
@@ -331,9 +334,9 @@ export default function AlertasPage() {
               ) : tipo === "posicao_limite" ? (
                 <>
                   <div className="flex flex-col gap-1.5">
-                    <Label>Usina</Label>
+                    <Label htmlFor="usina">Usina</Label>
                     <Select value={usinaId} onValueChange={setUsinaId}>
-                      <SelectTrigger className="w-full"><SelectValue placeholder="Escolha a usina" /></SelectTrigger>
+                      <SelectTrigger id="usina" className="w-full"><SelectValue placeholder="Escolha a usina" /></SelectTrigger>
                       <SelectContent>
                         {usinas.map((u) => <SelectItem key={u.id} value={u.id}>{u.nome}</SelectItem>)}
                       </SelectContent>
@@ -391,9 +394,9 @@ export default function AlertasPage() {
               )}
 
               <div className="flex flex-col gap-1.5">
-                <Label>Canal</Label>
+                <Label htmlFor="canal">Canal</Label>
                 <Select value={canal} onValueChange={(v) => setCanal(v as "email" | "telegram")}>
-                  <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                  <SelectTrigger id="canal" className="w-full"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="email">E-mail</SelectItem>
                     <SelectItem value="telegram" disabled={!telegramVinculado}>
@@ -404,9 +407,9 @@ export default function AlertasPage() {
               </div>
 
               <div className="flex flex-col gap-1.5">
-                <Label>Intervalo mínimo entre avisos</Label>
+                <Label htmlFor="cooldown">Intervalo mínimo entre avisos</Label>
                 <Select value={cooldown} onValueChange={setCooldown}>
-                  <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                  <SelectTrigger id="cooldown" className="w-full"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     {COOLDOWNS.map((h) => <SelectItem key={h} value={String(h)}>{ROTULO_COOLDOWN[h]}</SelectItem>)}
                   </SelectContent>
@@ -423,7 +426,7 @@ export default function AlertasPage() {
 
       <div className="mt-6 grid gap-6 md:grid-cols-2">
         <BriefingToggle telegramVinculado={telegramVinculado} />
-        <TelegramVinculo onMudou={setTelegramVinculado} />
+        {telegramVinculado && cartaoTelegram}
       </div>
 
       <Card className="mt-6">

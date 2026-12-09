@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ordenar, URGENCIA, variacoes } from "./painel";
+import { ordenar, passosComeceAqui, URGENCIA, variacoes } from "./painel";
 import { leituraPosicaoPolitica } from "./leitura";
 
 describe("ordem de urgência dos cartões (PNL-13, AC-3)", () => {
@@ -63,5 +63,18 @@ describe("texto de posição (PNL-17, AC-4)", () => {
     expect(leituraPosicaoPolitica({ status: "sem_producao", pct: null, minimo: null, maximo: null, safra: "2026/27" })).toBe(
       "Informe a produção estimada da safra 2026/27 na política de hedge."
     );
+  });
+});
+
+describe("Comece aqui (painel)", () => {
+  it("marca cada passo pelos dados do painel", () => {
+    const passos = passosComeceAqui({ telegramVinculado: true, alertasAtivos: 0, posicoes: 2 });
+    expect(passos.map((p) => [p.id, p.feito])).toEqual([["telegram", true], ["alerta", false], ["posicao", true]]);
+    expect(passos[1].href).toBe("/app/alertas");
+    expect(passos[2].href).toBe("/app/posicoes");
+  });
+
+  it("nenhum passo feito quando não há vínculo, alerta ativo nem posição", () => {
+    expect(passosComeceAqui({ telegramVinculado: false, alertasAtivos: 0, posicoes: 0 }).every((p) => !p.feito)).toBe(true);
   });
 });
