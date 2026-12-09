@@ -7,7 +7,7 @@ from datetime import date
 from typing import Annotated
 from uuid import UUID
 from fastapi import Depends, HTTPException, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from auth import require_admin
 from market_cache import backfill_ticker, supa_client
 from postgrest.exceptions import APIError
@@ -272,3 +272,46 @@ def admin_usinas_usuarios_list(request: Request, usina_id: str, _: Annotated[dic
     supa = supa_client()
     rows = supa.table("user_usinas").select("user_id").eq("usina_id", usina_id).execute().data
     return {"user_ids": [r["user_id"] for r in rows]}
+
+
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+class ConviteBody(BaseModel):
+    email: str = Field(max_length=254)
+    usina_id: UUID
+    redirect_to: str | None = Field(default=None, max_length=500, pattern=r"^https?://")
+
+    @field_validator("email")
+    @classmethod
+    def _email_valido(cls, v: str) -> str:
+        v = v.strip().lower()
+        if not EMAIL_RE.match(v):
+            raise ValueError("E-mail inválido.")
+        return v
+
+
+@router.post("/api/admin/convites")
+@limiter.limit("10/minute")
+def admin_convidar(request: Request, body: ConviteBody, _: Annotated[dict, Depends(require_admin)]):
+    """Admin: convida por e-mail e vincula à usina. Se o usuário já existe, só vincula."""
+    supa = supa_client()
+    existente = next((u for u in _todos_usuarios(supa) if (u.email or "").lower() == body.email), None)
+    if existente:
+        user_id = existente.id
+    else:
+        opcoes = {"redirect_to": body.redirect_to} if body.redirect_to else {}
+        try:
+            user_id = supa.auth.admin.invite_user_by_email(body.email, opcoes).user.id
+        except Exception:
+            logger.exception("Falha ao enviar convite.")
+            raise HTTPException(status_code=502, detail="Não foi possível enviar o convite. Tente mais tarde.")
+    try:
+        supa.table("user_usinas").upsert(
+            {"user_id": str(user_id), "usina_id": str(body.usina_id)},
+            on_conflict="user_id,usina_id", ignore_duplicates=True,
+        ).execute()
+    except APIError:
+        logger.exception("Falha ao vincular usuário à usina.")
+        raise HTTPException(status_code=400, detail="Não foi possível vincular à usina.")
+    return {"ok": True, "convidado": existente is None}

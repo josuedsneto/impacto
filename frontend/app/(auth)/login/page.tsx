@@ -1,9 +1,11 @@
 'use client'
 
 import { Suspense, useState } from 'react'
+import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { destinoSeguro } from '@/lib/api'
+import { emailValido } from '@/lib/senha'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 
 function LoginForm() {
@@ -16,6 +18,7 @@ function LoginForm() {
   const [loading, setLoading] = useState(false)
 
   const [tab, setTab] = useState('senha')
+  const [aviso, setAviso] = useState<string | null>(null)
 
   // Vindo de sessão expirada: mostra o aviso e guarda para onde voltar.
   const params = useSearchParams()
@@ -44,6 +47,24 @@ function LoginForm() {
 
     router.push(voltar)
     router.refresh()
+  }
+
+  // Mensagem neutra: não revela se o e-mail tem conta.
+  async function handleEsqueci() {
+    setError(null)
+    setAviso(null)
+    if (!emailValido(email)) {
+      setError('Digite seu e-mail acima para receber o link.')
+      return
+    }
+    const { error } = await createClient().auth.resetPasswordForEmail(email.trim(), {
+      redirectTo: window.location.origin + '/nova-senha',
+    })
+    if (error) {
+      setError('Não foi possível enviar o link. Tente novamente.')
+      return
+    }
+    setAviso('Se o e-mail tiver acesso, você vai receber um link para criar uma nova senha.')
   }
 
   async function handleMagicLink(e: React.FormEvent) {
@@ -115,9 +136,8 @@ function LoginForm() {
               />
             </div>
 
-            {error && (
-              <p className="text-sm text-destructive">{error}</p>
-            )}
+            <p aria-live="polite" className="text-sm text-destructive">{error}</p>
+            <p aria-live="polite" className="text-sm text-muted-foreground">{aviso}</p>
 
             <button
               type="submit"
@@ -125,6 +145,9 @@ function LoginForm() {
               className="w-full rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
             >
               {loading ? 'Entrando...' : 'Entrar'}
+            </button>
+            <button type="button" onClick={handleEsqueci} className="w-full text-sm underline">
+              Esqueci a senha
             </button>
           </form>
         </TabsContent>
@@ -149,9 +172,7 @@ function LoginForm() {
                 />
               </div>
 
-              {magicError && (
-                <p className="text-sm text-destructive">{magicError}</p>
-              )}
+              <p aria-live="polite" className="text-sm text-destructive">{magicError}</p>
 
               <button
                 type="submit"
@@ -164,6 +185,13 @@ function LoginForm() {
           )}
         </TabsContent>
       </Tabs>
+
+      <p className="text-center text-sm text-muted-foreground">
+        Não tem acesso? Peça ao administrador da sua usina.
+      </p>
+      <p className="text-center text-sm">
+        <Link href="/" className="underline">Voltar para a página inicial</Link>
+      </p>
     </div>
   )
 }
