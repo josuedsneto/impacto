@@ -5,7 +5,7 @@ from datetime import date, timedelta
 import market_cache
 from conftest import dias_uteis
 
-HOJE = date.today()
+HOJE = market_cache.hoje()
 
 
 def test_pagina_alem_do_limite_do_postgrest(supa, yahoo):
