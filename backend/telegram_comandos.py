@@ -293,8 +293,8 @@ def _briefing(user: dict, chat_id: int, args: str):
     return _texto_briefing(eventos, hoje, ontem), None
 
 
-def _texto_briefing(eventos: list[dict], hoje, ontem) -> str:
-    texto, _ = briefing.montar(briefing.conteudo_comum(hoje), eventos, hoje, ontem)
+def _texto_briefing(eventos: list[dict], hoje, ontem, comum: dict | None = None) -> str:
+    texto, _ = briefing.montar(comum or briefing.conteudo_comum(hoje), eventos, hoje, ontem)
     return re.sub(r"([+-]\d+)\.(\d+%)", r"\1,\2", texto)  # variação sai com ponto decimal em montar
 
 

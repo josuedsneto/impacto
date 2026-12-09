@@ -209,16 +209,34 @@ def _briefing(grupo: dict):
         return MSG_LIMITE_RESUMO, None
     hoje = tc._hoje()
     ontem = briefing.ultimo_dia_util_anterior(hoje)
+    return tc._texto_briefing(_eventos(grupo, ontem), hoje, ontem), None
+
+
+def _eventos(grupo: dict, ontem) -> list[dict]:
     tickers = {r["id"]: r["ticker"] for r in _regras(grupo) if r["vale"]}
-    eventos = []
-    if tickers:
-        eventos = (
-            market_cache.supa_client().table("alert_events").select("rule_id, mensagem")
-            .in_("rule_id", list(tickers)).eq("dia", ontem.isoformat()).execute().data or []
-        )
+    if not tickers:
+        return []
+    eventos = (
+        market_cache.supa_client().table("alert_events").select("rule_id, mensagem")
+        .in_("rule_id", list(tickers)).eq("dia", ontem.isoformat()).execute().data or []
+    )
     # Só mensagem de preço: a regra pode ter sido de outro tipo quando disparou.
-    eventos = [e for e in eventos if e["mensagem"].startswith(f"{tickers[e['rule_id']]} último preço ")]
-    return tc._texto_briefing(eventos, hoje, ontem), None
+    return [e for e in eventos if e["mensagem"].startswith(f"{tickers[e['rule_id']]} último preço ")]
+
+
+def enviar_briefings(db, grupos: list[dict], comum: dict, hoje, ontem) -> dict:
+    """Briefing diário nos grupos ligados (job das 8h02). Só mercado e alertas do grupo; um por dia."""
+    resumo = {"enviados": 0, "erros": 0}
+    for g in grupos:
+        try:
+            telegram_bot.enviar_mensagem(g["chat_id"], tc._texto_briefing(_eventos(g, ontem), hoje, ontem, comum))
+            db.table("telegram_grupos").update({"briefing_ultimo_envio": hoje.isoformat()}).eq(
+                "chat_id", g["chat_id"]).execute()
+            resumo["enviados"] += 1
+        except Exception as exc:  # o texto pode trazer a URL com o token
+            tc._registrar(exc)
+            resumo["erros"] += 1
+    return resumo
 
 
 def _semana(grupo: dict):

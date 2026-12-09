@@ -543,3 +543,20 @@ def test_migration_fecha_a_tabela_e_apaga_em_cascata():
     sql = (raiz / "supabase/migrations/20261209000001_telegram_grupos.sql").read_text(encoding="utf-8")
     assert "ENABLE ROW LEVEL SECURITY" in sql and "FROM anon, authenticated" in sql and "POLICY" not in sql
     assert "ON DELETE CASCADE ON UPDATE CASCADE" in sql
+
+
+def test_briefing_diario_nos_grupos_uma_vez_por_dia(grupo, monkeypatch):
+    _mercado_fixo(monkeypatch)
+    ontem = briefing.ultimo_dia_util_anterior(date(2026, 12, 8)).isoformat()
+    r = _regra(grupo.supa, ticker="SB=F", grupo_chat_id=G)
+    grupo.supa.table("alert_events").insert(
+        {"rule_id": r["id"], "user_id": "u1", "dia": ontem, "mensagem": "SB=F último preço DO-GRUPO"}).execute()
+    enviados = []
+    monkeypatch.setattr(telegram_bot, "enviar_mensagem", lambda chat, texto, **_: enviados.append((chat, texto)))
+    agora = AGORA.replace(year=2026, month=12, day=8)
+    assert briefing.enviar_briefings(agora, pausa=0)["grupos"] == {"enviados": 2, "erros": 0}
+    textos = dict(enviados)
+    assert set(textos) == {G, G2} and "DO-GRUPO" in textos[G] and "DO-GRUPO" not in textos[G2]
+    assert not any(SIGILO.search(t) for t in textos.values())
+    enviados.clear()
+    assert "grupos" not in briefing.enviar_briefings(agora, pausa=0) and enviados == []
