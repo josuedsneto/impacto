@@ -1,59 +1,63 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const NAV_SECTIONS = [
   {
-    label: "Preço e mercado",
+    label: "Hoje",
     items: [
+      { href: "/app/dashboard", label: "Hoje" },
+      { href: "/app/posicoes", label: "Posições da safra" },
+      { href: "/app/alertas", label: "Alertas" },
       { href: "/app/mercado", label: "Mercado" },
       { href: "/app/cambio", label: "Câmbio (USD/BRL)" },
       { href: "/app/noticias", label: "Notícias" },
       { href: "/app/focus", label: "Boletim Focus" },
-      { href: "/app/alertas", label: "Alertas" },
     ],
   },
   {
-    label: "Cenários e simulações",
+    label: "Minha safra",
     items: [
-      { href: "/app/simulation", label: "Simulação de preços (Monte Carlo)" },
-      { href: "/app/jump-diffusion", label: "Simulação com saltos" },
-      { href: "/app/options", label: "Opções" },
-    ],
-  },
-  {
-    label: "Risco e resultado",
-    items: [
-      { href: "/app/posicoes", label: "Posições da safra" },
       { href: "/app/risco-conjunto", label: "Receita em R$ (açúcar × dólar)" },
       { href: "/app/hedge-cambial", label: "Hedge cambial" },
-      { href: "/app/var", label: "Perda máxima (VaR)" },
-      { href: "/app/volatilidade", label: "Volatilidade" },
-      { href: "/app/stress", label: "Teste de estresse" },
-      { href: "/app/risco", label: "Risco do EBITDA" },
       { href: "/app/breakeven", label: "Preço de equilíbrio do açúcar (R$/saca)" },
       { href: "/app/breakeven-safra", label: "Ponto de equilíbrio da safra (EBITDA zero)" },
+      { href: "/app/risco", label: "Risco do EBITDA" },
       { href: "/app/metas", label: "Metas" },
       { href: "/app/atr", label: "ATR da usina" },
     ],
   },
   {
-    label: "Modelos",
+    label: "Simular",
     items: [
-      { href: "/app/arima", label: "Projeção de preço" },
-      { href: "/app/regressao-acucar", label: "Modelo do açúcar" },
+      { href: "/app/simulation", label: "Simulação de preços (Monte Carlo)" },
+      { href: "/app/options", label: "Opções" },
+      { href: "/app/var", label: "Perda máxima (VaR)" },
+      { href: "/app/stress", label: "Teste de estresse" },
     ],
   },
-  {
-    label: "Conta",
-    items: [
-      { href: "/app/analises", label: "Minhas análises" },
-      { href: "/app/params", label: "Parâmetros" },
-      { href: "/app/glossario", label: "Glossário" },
-    ],
-  },
+];
+
+// Modelos redundantes ou técnicos: recolhidos por padrão.
+const AVANCADO = {
+  label: "Avançado",
+  items: [
+    { href: "/app/jump-diffusion", label: "Simulação com saltos" },
+    { href: "/app/arima", label: "Projeção de preço" },
+    { href: "/app/regressao-acucar", label: "Modelo do açúcar" },
+    { href: "/app/regressao-dolar", label: "Modelo do dólar" },
+    { href: "/app/volatilidade", label: "Volatilidade" },
+  ],
+};
+
+const CONTA = [
+  { href: "/app/analises", label: "Minhas análises" },
+  { href: "/app/params", label: "Parâmetros" },
+  { href: "/app/glossario", label: "Glossário" },
 ];
 
 function NavLink({ href, label, onNavigate }: { href: string; label: string; onNavigate?: () => void }) {
@@ -79,11 +83,39 @@ function NavLink({ href, label, onNavigate }: { href: string; label: string; onN
   );
 }
 
+/** Grupo recolhido por padrão; abre sozinho se a rota atual estiver nele. */
+function GrupoRecolhido({ label, items, onNavigate }: typeof AVANCADO & { onNavigate?: () => void }) {
+  const pathname = usePathname();
+  const temAtiva = items.some((i) => i.href === pathname);
+  const [aberto, setAberto] = useState(temAtiva);
+  const painelId = "nav-grupo-avancado";
+  return (
+    <div>
+      <button
+        type="button"
+        onClick={() => setAberto((v) => !v)}
+        aria-expanded={aberto}
+        aria-controls={painelId}
+        className="flex w-full items-center justify-between px-5 pb-1.5 pt-[18px] text-[10px] font-semibold uppercase tracking-[1.5px] text-sidebar-muted outline-none focus-visible:text-sidebar-accent-foreground"
+      >
+        {label}
+        <ChevronDown aria-hidden className={cn("size-3.5 transition-transform", aberto && "rotate-180")} />
+      </button>
+      {aberto && (
+        <div id={painelId}>
+          {items.map(({ href, label }) => (
+            <NavLink key={href} href={href} label={label} onNavigate={onNavigate} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** Links do app, usados no menu lateral fixo e na gaveta do celular. */
 export function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
   return (
     <nav aria-label="Ferramentas" className="pb-6">
-      <NavLink href="/app/dashboard" label="Hoje" onNavigate={onNavigate} />
       {NAV_SECTIONS.map((section) => (
         <div key={section.label}>
           <p className="px-5 pb-1.5 pt-[18px] text-[10px] font-semibold uppercase tracking-[1.5px] text-sidebar-muted">
@@ -94,6 +126,15 @@ export function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
           ))}
         </div>
       ))}
+      <GrupoRecolhido {...AVANCADO} onNavigate={onNavigate} />
+      <div>
+        <p className="px-5 pb-1.5 pt-[18px] text-[10px] font-semibold uppercase tracking-[1.5px] text-sidebar-muted">
+          Conta
+        </p>
+        {CONTA.map(({ href, label }) => (
+          <NavLink key={href} href={href} label={label} onNavigate={onNavigate} />
+        ))}
+      </div>
     </nav>
   );
 }

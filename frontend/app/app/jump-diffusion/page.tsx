@@ -16,6 +16,7 @@ import { lerNumero } from "@/lib/numero";
 import { ATIVOS, nomeAtivo, unidadeAtivo } from "@/lib/ativos";
 import { BotaoExportar } from "@/components/ui/botao-exportar";
 import { gerarCsv, nomeArquivo } from "@/lib/csv";
+import { anualParaDiaria, diariaParaAnual } from "@/lib/volatilidade";
 
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
@@ -32,9 +33,10 @@ interface JDResult {
 
 const TICKERS = ["SB=F", "USDBRL=X"].map((value) => ({ label: ATIVOS[value].nome, value }));
 
-// Faixas aceitas pela API (backend/main.py JumpDiffusionRequest); campos em % na tela.
+// Faixas aceitas pela API (routers/simulacoes.py JumpDiffusionRequest); campos em % na tela.
+// Volatilidade em % ao ano (ex.: 25). A API recebe fração ao dia: ver lib/volatilidade.ts.
 const FAIXAS = {
-  sigma: { min: 0.01, max: 20, opcional: true },
+  sigma: { min: 0.1, max: 500, opcional: true },
   steps: { min: 10, max: 1260 },
   lambda: { min: 0, max: 5 },
   muJump: { min: -100, max: 100 },
@@ -67,7 +69,7 @@ export default function JumpDiffusionPage() {
       // Percentuais da tela viram fração para a API.
       const body = {
         ticker,
-        sigma: sigma.trim() ? lerNumero(sigma)! / 100 : null,
+        sigma: sigma.trim() ? anualParaDiaria(lerNumero(sigma)!) : null,
         lambda_jumps: lerNumero(lambdaJumps),
         mu_jump: lerNumero(muJump)! / 100,
         sigma_jump: lerNumero(sigmaJump)! / 100,
@@ -97,7 +99,7 @@ export default function JumpDiffusionPage() {
                       parametros: [
                         ["Ativo", nomeAtivo(result.ticker)],
                         ["Preço inicial", result.s0],
-                        ["Volatilidade diária usada (%)", result.sigma * 100],
+                        ["Volatilidade anual usada (%)", diariaParaAnual(result.sigma) * 100],
                         ["Tendência diária (%)", result.mu * 100],
                         ["Saltos por ano", lerNumero(lambdaJumps)],
                         ["Tamanho médio do salto (%)", lerNumero(muJump)],
@@ -144,9 +146,9 @@ export default function JumpDiffusionPage() {
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <CampoNumero
               id="jd-sigma"
-              rotulo="Volatilidade diária"
-              unidade="% ao dia"
-              ajuda="Quanto o preço oscila em um dia normal. Em branco, usa a volatilidade dos últimos 3 anos."
+              rotulo="Volatilidade anual"
+              unidade="% ao ano"
+              ajuda="Quanto o preço costuma oscilar em um ano. Em branco, usa a volatilidade dos últimos 3 anos."
               valor={sigma}
               onChange={setSigma}
               {...FAIXAS.sigma}
@@ -211,7 +213,7 @@ export default function JumpDiffusionPage() {
           </CardHeader>
           <CardContent>
             <div className="mb-4 flex flex-wrap gap-x-6 gap-y-1 text-sm text-muted-foreground">
-              <span>Volatilidade diária usada: {formatPercent(result.sigma, 3)}</span>
+              <span>Volatilidade anual usada: {formatPercent(diariaParaAnual(result.sigma), 1)}</span>
               <span>Tendência diária: {formatPercent(result.mu, 4)}</span>
             </div>
             <div role="img" aria-label="Trajetórias simuladas do preço com saltos (jump diffusion) e a faixa dos cenários.">
