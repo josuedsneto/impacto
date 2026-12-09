@@ -122,7 +122,7 @@ export function TelegramVinculo({ onMudou }: { onMudou: (vinculado: boolean) => 
         setStatus(s);
         onMudou(s.vinculado);
       })
-      .catch(() => setStatus({ disponivel: false, vinculado: false }));
+      .catch(() => setStatus({ disponivel: false, vinculado: false, username: null }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
