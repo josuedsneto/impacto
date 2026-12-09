@@ -43,7 +43,7 @@ def get_breakeven(
 
     breakeven_reais_saca = preco_acucar_cents * fator_conversao * preco_dolar
 
-    fator_conversao is stored in admin_config and defaults to 1.12045 if not found.
+    fator_conversao is stored in admin_config and defaults to 1.1464024 (22,0462 × 1,04 ÷ 20) if not found.
     """
     fator_conversao = _ler_constantes("breakeven_fator_conversao")["breakeven_fator_conversao"]
 

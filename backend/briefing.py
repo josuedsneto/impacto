@@ -47,7 +47,7 @@ def _mercado(ticker: str, hoje: date) -> dict | None:
 
 def acucar_em_reais(sb: float, fx: float) -> dict:
     """SB=F (¢/lb) × dólar × fator → R$/t, e R$/saca de 50 kg. Fator: fator_conversao_mtm (22,0462 × 1,04).
-    O breakeven_fator_conversao (1,12045) dá R$/saca, por isso não serve aqui."""
+    O breakeven_fator_conversao é o mesmo fator ÷ 20 (saca de 50 kg)."""
     fator = constantes._ler_constantes("fator_conversao_mtm")["fator_conversao_mtm"]
     tonelada = sb * fx * fator
     return {"t": tonelada, "saca": tonelada / SACAS_POR_T}

@@ -95,7 +95,7 @@ export default function BreakevenPage() {
   // Manual tab
   const [acucar, setAcucar] = useState("");
   const [dolar, setDolar] = useState("");
-  const [fator, setFator] = useState("1,12045");
+  const [fator, setFator] = useState("1,1464024");
   const [manualLabel, setManualLabel] = useState("");
 
   // History tab

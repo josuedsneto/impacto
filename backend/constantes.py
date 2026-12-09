@@ -9,7 +9,7 @@ logger = logging.getLogger(__name__)
 
 # Constantes de negócio lidas de admin_config. Conjunto fechado: só estas chaves são numéricas.
 CONSTANTES_NEGOCIO: dict[str, tuple[float, str]] = {
-    "breakeven_fator_conversao": (1.12045, "Fator de conversão cents/lb → R$/saca (0,022046 × 50,802). Usado no Breakeven."),
+    "breakeven_fator_conversao": (1.1464024, "Fator de conversão cents/lb → R$/saca de 50 kg (22,0462 × 1,04 ÷ 20, o mesmo do MTM). Usado no Breakeven."),
     "fator_conversao_mtm": (22.928048, "Fator de conversão do valor de mercado (cents/lb → R$/t): 22,0462 × 1,04. Usado em Metas, Risco e Cenários."),
     "risco_custo_fixo_1": (109212811.0, "Custo fixo 1 do Risco (R$): primeira parcela da fórmula de custo. Confirmar a rubrica."),
     "risco_custo_fixo_2": (32947347.0, "Custo fixo 2 do Risco (R$): segunda parcela da fórmula de custo. Confirmar a rubrica."),
