@@ -11,7 +11,6 @@ import logging
 import math
 
 import numpy as np
-import statsmodels.api as sm
 from scipy import stats
 
 logger = logging.getLogger(__name__)
@@ -83,6 +82,8 @@ def calibrate_atr(history: list[dict]) -> dict:
     if abs(np.corrcoef(chuva, impureza)[0, 1]) >= LIMITE_CORRELACAO:
         logger.warning("calibrate_atr: chuva e impureza colineares; usando setor")
         return _setor(n, AVISO_COLINEAR)
+
+    import statsmodels.api as sm  # lazy: statsmodels pesa ~40 s no import da API
 
     X = sm.add_constant(np.column_stack([chuva, impureza]), has_constant="add")
     fitted = sm.OLS(endog=atr_real, exog=X).fit()
