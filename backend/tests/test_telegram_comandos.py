@@ -94,8 +94,8 @@ def test_comando_desconhecido_aponta_ajuda_e_texto_comum_e_ignorado(bot):
     assert bot.mensagem("bom dia") == [] and bot.mensagem("5/10") == [] and bot.mensagem("/") == []
 
 
-def test_grupo_nao_executa_comando(bot):
-    assert bot.dizer("/alertas", tipo="group").startswith("Use o bot em conversa privada")
+def test_grupo_nao_ligado_nao_executa_comando(bot):
+    assert "/conectar" in bot.dizer("/alertas", tipo="group")
 
 
 def test_segredo_continua_obrigatorio(bot):

@@ -96,8 +96,8 @@ def criar(request: Request, body: RegraIn, user: Annotated[dict, Depends(get_cur
     return criar_regra(body, user)
 
 
-def criar_regra(body: RegraIn, user: dict) -> dict:
-    """Regras de criação, as mesmas para a API e para o bot do Telegram."""
+def criar_regra(body: RegraIn, user: dict, grupo_chat_id: int | None = None) -> dict:
+    """Regras de criação, as mesmas para a API e para o bot do Telegram (que pode criar para um grupo)."""
     db = market_cache.supa_client()
     ticker, params = _validar_regra(body, db, user)
     atuais = db.table("alert_rules").select("id").eq("user_id", user["id"]).execute().data or []
@@ -110,7 +110,8 @@ def criar_regra(body: RegraIn, user: dict) -> dict:
     criada = (
         db.table("alert_rules")
         .insert({"user_id": user["id"], "tipo": body.tipo, "ticker": ticker, "params": params,
-                 "canal": body.canal, "cooldown_horas": body.cooldown_horas, "ativo": True})
+                 "canal": body.canal, "cooldown_horas": body.cooldown_horas, "ativo": True,
+                 **({"grupo_chat_id": grupo_chat_id} if grupo_chat_id is not None else {})})
         .execute().data[0]
     )
     alertas.inicializar_estado(db, criada)  # DEC-04

@@ -198,7 +198,9 @@ def test_codigo_expirado_e_grupo_nao_vinculam(tg, supa):
 
     novo = tg.api.post("/api/telegram/codigo").json()["codigo"]
     tg.api.post("/api/telegram/webhook", json=_update(f"/start {novo}", tipo="group"), headers=h)
-    assert tg.enviadas[-1][1].startswith("Use o bot em conversa privada")
+    assert "Gere outro" in tg.enviadas[-1][1]
+    linha = supa.table("telegram_vinculos").select("*").eq("user_id", "u1").execute().data[0]
+    assert linha.get("chat_id") is None and linha["codigo"] == novo  # não vincula nem consome
 
 
 def test_canal_telegram_com_vinculo_passa_a_ser_aceito(tg, supa):

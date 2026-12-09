@@ -15,6 +15,8 @@ export interface Regra {
   ativo: boolean;
   ultimo_estado: boolean | null;
   ultimo_disparo: string | null;
+  /** Preenchido quando o alerta vai para um grupo do Telegram. */
+  grupo_chat_id?: number | null;
 }
 
 export interface Evento {
