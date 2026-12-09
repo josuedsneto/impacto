@@ -27,6 +27,7 @@ CONTRATO = [
     ('DELETE', '/api/admin/usinas/{usina_id}/usuarios/{user_id_target}', ('request', 'usina_id', 'user_id_target', '_'), ('require_admin',), None, '10 per 1 minute'),
     ('POST', '/api/admin/usinas/{usina_id}/usuarios/{user_id_target}', ('request', 'usina_id', 'user_id_target', '_'), ('require_admin',), None, '10 per 1 minute'),
     ('GET', '/api/admin/usuarios', ('request', '_'), ('require_admin',), None, '10 per 1 minute'),
+    ('GET', '/api/admin/uso', ('request', '_'), ('require_admin',), None, '10 per 1 minute'),
     ('GET', '/api/alertas', ('user',), ('get_current_user',), None, None),
     ('POST', '/api/alertas', ('request', 'body', 'user'), ('get_current_user',), 201, '30 per 1 minute'),
     ('GET', '/api/alertas/eventos', ('user', 'rule_id'), ('get_current_user',), None, None),
