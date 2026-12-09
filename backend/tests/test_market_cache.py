@@ -128,14 +128,48 @@ def test_yf_download_nao_recebe_sessao_requests(monkeypatch):
 
     capturadas = {}
 
-    def falso_download(ticker, **kwargs):
+    def falso_historico(self, **kwargs):
         capturadas.update(kwargs)
         return pd.DataFrame()
 
-    monkeypatch.setattr(market_cache.yf, "download", falso_download)
+    monkeypatch.setattr(market_cache.yf.base.TickerBase, "history", falso_historico)
     assert market_cache._fetch_from_yfinance("SB=F", date(2021, 1, 4), date(2021, 1, 5)).empty
     assert "session" not in capturadas
     assert not hasattr(market_cache, "_yf_session")
     import main
 
     assert not hasattr(main, "_yf_session")
+
+
+def test_buscas_simultaneas_nao_trocam_o_ticker(monkeypatch):
+    """Duas buscas ao mesmo tempo (painel, cotações, cron) devolvem cada uma o seu ticker.
+
+    yf.download guarda o resultado num dicionário global (yfinance.shared._DFS) e o zera a cada
+    chamada: em threads simultâneas, uma busca devolvia as barras da outra com o ticker trocado.
+    """
+    import time as _time
+    from concurrent.futures import ThreadPoolExecutor
+
+    import pandas as pd
+    import yfinance
+
+    precos = {"USDBRL=X": 5.7, "SB=F": 17.5}
+    atraso = {"USDBRL=X": 0.5, "SB=F": 0.0}
+
+    def historico_falso(self, *args, **kwargs):  # o que o Yahoo devolveria para cada ticker
+        _time.sleep(atraso[self.ticker])
+        idx = pd.DatetimeIndex([pd.Timestamp("2026-12-08")], name="Date")
+        p = precos[self.ticker]
+        return pd.DataFrame({"Open": [p], "High": [p], "Low": [p], "Close": [p], "Volume": [0]}, index=idx)
+
+    monkeypatch.setattr(yfinance.base.TickerBase, "history", historico_falso)
+
+    def buscar(ticker):
+        if ticker == "SB=F":
+            _time.sleep(0.1)  # começa depois do dólar e termina antes dele
+        return market_cache._fetch_from_yfinance(ticker, date(2026, 12, 8), date(2026, 12, 8))
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        fx, sb = pool.map(buscar, ["USDBRL=X", "SB=F"])
+    assert list(fx["close"]) == [5.7] and list(fx["ticker"]) == ["USDBRL=X"]
+    assert list(sb["close"]) == [17.5] and list(sb["ticker"]) == ["SB=F"]
