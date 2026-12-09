@@ -8,7 +8,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Header, HTTPException
 
 import alertas
-from market_cache import get_prices
+from market_cache import get_prices, hoje as hoje_brt
 
 logger = logging.getLogger(__name__)
 
@@ -37,7 +37,7 @@ def job_alertas(tipos: str | None = None):
 @router.post("/aquecer-cache", dependencies=[Depends(require_job_secret)])
 def aquecer_cache():
     """Atualiza o cache de preços dos ativos do app, antes da abertura do pregão."""
-    hoje = date.today()
+    hoje = hoje_brt()
     aquecidos = []
     for ticker in TICKERS_AQUECIMENTO:
         try:

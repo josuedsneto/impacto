@@ -20,12 +20,12 @@ def _serie(ticker, ini, fim):
 
 
 def _regras(supa):
-    # preco_cruza acima de 10 (cond. verdadeira) e vol_acima >= 0 (cond. verdadeira): as duas dispararíam sem `tipos`.
+    # preco_cruza acima de 10 (cond. verdadeira) e vol_acima >= 0,01% (cond. verdadeira): as duas dispararíam sem `tipos`.
     supa.table("alert_rules").insert([
         {"id": RID_PRECO, "user_id": "u1", "tipo": "preco_cruza", "ticker": "SB=F", "canal": "email", "ativo": True,
          "params": {"nivel": 10.0, "direcao": "acima"}, "cooldown_horas": 24, "ultimo_estado": False, "ultimo_disparo": None},
         {"id": RID_VOL, "user_id": "u1", "tipo": "vol_acima", "ticker": "SB=F", "canal": "email", "ativo": True,
-         "params": {"pct": 0.0}, "cooldown_horas": 24, "ultimo_estado": False, "ultimo_disparo": None},
+         "params": {"pct": 0.01}, "cooldown_horas": 24, "ultimo_estado": False, "ultimo_disparo": None},
     ]).execute()
 
 
@@ -81,3 +81,71 @@ def test_cruzamento_no_cooldown_avisa_depois_se_a_condicao_continuar():
              "ultimo_estado": False, "ultimo_disparo": "2026-11-17T18:11:00+00:00"}
     assert alertas.decidir(regra, True, 11.0, agora) == (False, False)
     assert alertas.decidir(regra, True, 11.0, agora + timedelta(hours=4)) == (True, True)
+
+
+RID_VAR = "33333333-3333-3333-3333-333333333333"
+NOVE_E_ONZE = datetime(2026, 11, 18, 12, 11, tzinfo=timezone.utc)  # 9h11 de Brasília
+
+
+def _serie_ate(fim):
+    def serie(ticker, ini, _fim):
+        dias = list(dias_uteis(date(2026, 9, 1), fim))
+        linhas = [{"date": d.isoformat(), "close": 10.0} for d in dias]
+        linhas[-1]["close"] = 12.0  # +20% no último dia
+        return linhas
+    return serie
+
+
+def _regra_var(supa):
+    supa.table("alert_rules").insert([
+        {"id": RID_VAR, "user_id": "u1", "tipo": "variacao_diaria", "ticker": "SB=F", "canal": "email", "ativo": True,
+         "params": {"pct": 1.0}, "cooldown_horas": 24, "ultimo_estado": False, "ultimo_disparo": None},
+    ]).execute()
+
+
+def test_variacao_do_dia_sem_barra_de_hoje_nao_dispara_no_pregao(supa, monkeypatch):
+    monkeypatch.setattr(market_cache, "get_prices", _serie_ate(date(2026, 11, 17)))
+    enviados = []
+    monkeypatch.setattr(alertas, "_enviar", lambda db, regra, texto, emails: enviados.append(regra["tipo"]))
+    _regra_var(supa)
+
+    resumo = alertas.rodar_avaliacoes(agora=NOVE_E_ONZE, tipos=TIPOS_PREGAO)
+
+    assert resumo["disparadas"] == 0 and resumo["puladas"] == 1 and resumo["erros"] == 0
+    assert enviados == []
+    assert _regra(supa, RID_VAR)["ultimo_estado"] is False
+
+
+def test_variacao_do_dia_com_barra_de_hoje_dispara_no_pregao(supa, monkeypatch):
+    """Controle do teste acima."""
+    monkeypatch.setattr(market_cache, "get_prices", _serie_ate(date(2026, 11, 18)))
+    enviados = []
+    monkeypatch.setattr(alertas, "_enviar", lambda db, regra, texto, emails: enviados.append(regra["tipo"]))
+    _regra_var(supa)
+
+    resumo = alertas.rodar_avaliacoes(agora=NOVE_E_ONZE, tipos=TIPOS_PREGAO)
+
+    assert resumo["disparadas"] == 1 and enviados == ["variacao_diaria"]
+
+
+def test_regra_com_params_invalidos_e_pulada_sem_derrubar_as_outras(supa, monkeypatch):
+    monkeypatch.setattr(market_cache, "get_prices", _serie)
+    enviados = []
+    monkeypatch.setattr(alertas, "_enviar", lambda db, regra, texto, emails: enviados.append(regra["tipo"]))
+    simulou = []
+    monkeypatch.setattr(alertas, "probabilidade_cruzar", lambda *a, **k: simulou.append(1) or 1.0)
+    _regras(supa)
+    supa.table("alert_rules").insert([
+        {"id": "44444444-4444-4444-4444-444444444444", "user_id": "u1", "tipo": "prob_cruzar", "ticker": "SB=F",
+         "canal": "email", "ativo": True, "params": {"nivel": 20.0, "direcao": "acima", "horizonte": 10**9, "prob": 0.3},
+         "cooldown_horas": 24, "ultimo_estado": False, "ultimo_disparo": None},
+        {"id": "55555555-5555-5555-5555-555555555555", "user_id": "u1", "tipo": "preco_cruza", "ticker": "SB=F",
+         "canal": "email", "ativo": True, "params": {"nivel": "x"},
+         "cooldown_horas": 24, "ultimo_estado": False, "ultimo_disparo": None},
+    ]).execute()
+
+    resumo = alertas.rodar_avaliacoes(agora=AGORA)
+
+    assert resumo["erros"] == 2 and resumo["disparadas"] == 2
+    assert sorted(enviados) == ["preco_cruza", "vol_acima"]
+    assert simulou == []

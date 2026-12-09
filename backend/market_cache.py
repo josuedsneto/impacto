@@ -20,11 +20,17 @@ import logging
 import os
 import time
 from functools import lru_cache
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
 from typing import Optional
 import yfinance as yf
 import pandas as pd
 from supabase import create_client, Client
+
+
+def hoje() -> date:
+    """Data de Brasília. date.today() no servidor (UTC) vira o dia seguinte depois das 21h."""
+    return datetime.now(ZoneInfo("America/Sao_Paulo")).date()
 
 # Sem sessão explícita: yfinance 0.2.66 já usa curl_cffi com impersonate="chrome" por padrão,
 # que é o que passa pelo bloqueio do Yahoo. Um requests.Session comum é rejeitado pela biblioteca.
@@ -174,7 +180,7 @@ def get_prices(ticker: str, start: date, end: date) -> list[dict]:
             fetch_ranges.append((cached_last + timedelta(days=1), end))
 
     # Dias recentes são rebuscados e sobrescritos; o trecho de lacuna que cai neles fica para a rebusca.
-    inicio_recente = date.today() - timedelta(days=JANELA_REBUSCA)
+    inicio_recente = hoje() - timedelta(days=JANELA_REBUSCA)
     rebuscar = end >= inicio_recente and time.time() - _ultima_rebusca.get(ticker, 0) >= INTERVALO_REBUSCA
     if rebuscar:
         fetch_ranges = [(a, min(b, inicio_recente - timedelta(days=1))) for a, b in fetch_ranges if a < inicio_recente]
@@ -227,7 +233,7 @@ def get_prices(ticker: str, start: date, end: date) -> list[dict]:
 
 def serie_fechamentos(ticker: str, inicio: date, fim: Optional[date] = None) -> pd.Series:
     """Fechamentos diários do cache (índice de datas, sem valores nulos). Vazia se não houver dados."""
-    linhas = [r for r in get_prices(ticker, inicio, fim or date.today()) if r["close"] is not None]
+    linhas = [r for r in get_prices(ticker, inicio, fim or hoje()) if r["close"] is not None]
     if not linhas:
         return pd.Series(dtype=float)
     return pd.Series([float(r["close"]) for r in linhas], index=pd.to_datetime([r["date"] for r in linhas]))
@@ -240,7 +246,7 @@ def backfill_ticker(ticker: str, default_start: date = date(2013, 1, 1)) -> dict
     Returns summary: {ticker, rows_inserted, first_date, last_date}.
     """
     client = supa_client()
-    today = date.today()
+    today = hoje()
 
     # Try fetching from default_start; if empty, yfinance will return what it has
     df = _fetch_from_yfinance(ticker, default_start, today)
