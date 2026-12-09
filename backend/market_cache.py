@@ -6,7 +6,7 @@ Algorithm for get_prices(ticker, start, end):
   2. If row exists and first_date <= start AND last_date >= end:
        return rows from market_prices (fully cached)
   3. Else compute gap(s) — dates before first_date and/or after last_date
-  4. Fetch gap(s) from yfinance using yf.download(ticker, start=gap_start, end=gap_end)
+  4. Fetch gap(s) from yfinance using Ticker.history (yf.download não é seguro entre threads)
   5. Upsert rows into market_prices (ON CONFLICT (ticker, date) DO NOTHING)
   6. Update market_coverage: set first_date=min, last_date=max
   7. Rebusca os últimos JANELA_REBUSCA dias e sobrescreve (o "fechamento" gravado durante o
@@ -59,27 +59,18 @@ def _fetch_from_yfinance(ticker: str, start: date, end: date) -> pd.DataFrame:
     Fetch OHLCV from yfinance for [start, end] inclusive.
     Returns DataFrame with columns: date, open, high, low, close, volume.
     Returns empty DataFrame if no data found (history shorter than requested start).
-    end is made exclusive for yf.download by adding 1 day.
+    end is made exclusive for Yahoo by adding 1 day.
+
+    Usa Ticker.history, não yf.download: yf.download guarda o resultado num dicionário global
+    (yfinance.shared._DFS) zerado a cada chamada, e buscas simultâneas em threads (painel, cotações,
+    cron) devolviam as barras de um ticker gravadas com o nome de outro.
     """
     end_exclusive = end + timedelta(days=1)
-    df = yf.download(
-        ticker,
-        start=start.isoformat(),
-        end=end_exclusive.isoformat(),
-        progress=False,
-        auto_adjust=True,
-    )
+    df = yf.Ticker(ticker).history(start=start.isoformat(), end=end_exclusive.isoformat(), auto_adjust=True)
     if df.empty:
         return pd.DataFrame()
     df = df.reset_index()
-    # yfinance returns MultiIndex columns when downloading a single ticker with auto_adjust
-    # Flatten if needed
-    if isinstance(df.columns, pd.MultiIndex):
-        df.columns = [col[0].lower() for col in df.columns]
-    else:
-        df.columns = [c.lower() for c in df.columns]
-    df = df.rename(columns={"date": "date", "open": "open", "high": "high",
-                             "low": "low", "close": "close", "volume": "volume"})
+    df.columns = [str(c).lower() for c in df.columns]
     df["date"] = pd.to_datetime(df["date"]).dt.date
     df["ticker"] = ticker
     return df[["ticker", "date", "open", "high", "low", "close", "volume"]]
