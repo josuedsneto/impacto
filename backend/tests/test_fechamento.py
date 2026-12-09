@@ -120,7 +120,7 @@ def test_falha_do_telegram_libera_a_reserva_sem_vazar_token(amb, caplog):
 
 
 def test_migration_agenda_no_pg_cron():
-    sql = (Path(__file__).resolve().parents[2] / "supabase/migrations/20261211000001_fechamento_dia.sql").read_text(
+    sql = (Path(__file__).resolve().parents[2] / "supabase/migrations/20261211000003_fechamento_dia.sql").read_text(
         encoding="utf-8")
     assert "fechamento_ultimo_envio date" in sql and "cron.unschedule('impacto-fechamento')" in sql
     assert "cron.schedule('impacto-fechamento', '32 21 * * 1-5', $$select agendador.disparar('fechamento')$$)" in sql
