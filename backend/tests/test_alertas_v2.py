@@ -346,6 +346,35 @@ def test_briefing_falha_num_canal_nao_afeta_o_outro(brf, caplog, ruim, bom):
     assert len(brf.emails) == 1 and len(brf.telegram) == 1
 
 
+@pytest.mark.parametrize("anterior", [None, "2026-11-17"])
+def test_briefing_rodadas_simultaneas_enviam_uma_vez(brf, monkeypatch, anterior):
+    """A segunda rodada inteira acontece depois de a primeira ler quem falta e antes de ela reservar."""
+    brf.pref("ana", chat=555, briefing_email=True, briefing_telegram=True,
+             briefing_ultimo_envio=anterior, briefing_telegram_ultimo_envio=anterior)
+    original, outra = briefing.montar, []
+
+    def montar(*args):
+        if not outra:
+            outra.append(None)
+            outra[0] = brf.rodar()
+        return original(*args)
+
+    monkeypatch.setattr(briefing, "montar", montar)
+    assert brf.rodar()["enviados"] == 0
+    assert outra[0]["enviados"] == 2 and len(brf.emails) == 1 and len(brf.telegram) == 1
+    assert brf.rodar()["destinatarios"] == 0
+
+
+def test_briefing_dia_e_reservado_antes_do_envio(brf, supa, monkeypatch):
+    brf.pref("ana", chat=555, briefing_telegram=True)
+    visto = []
+    monkeypatch.setattr(telegram_bot, "enviar_mensagem", lambda d, texto: visto.append(
+        supa.table("preferencias_usuario").select("*").eq("user_id", "ana").execute().data[0]
+        ["briefing_telegram_ultimo_envio"]))
+    brf.rodar()
+    assert visto == ["2026-11-18"]
+
+
 def test_briefing_telegram_sem_vinculo_nao_cai_no_email(brf):
     brf.pref("ana", briefing_email=False, briefing_telegram=True)
     assert brf.rodar() == {"destinatarios": 1, "enviados": 0, "sem_email": 0, "sem_telegram": 1, "erros": 0}

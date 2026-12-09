@@ -47,6 +47,13 @@ class _Query:
         self.filtros.append(lambda r: r.get(k) != v)
         return self
 
+    def or_(self, filtro):
+        termos = [t.split(".", 2) for t in filtro.split(",")]
+        # Como no Postgres: null não satisfaz neq
+        self.filtros.append(lambda r: any(
+            r.get(c) is None if op == "is" else r.get(c) is not None and r[c] != v for c, op, v in termos))
+        return self
+
     def order(self, k, desc=False):
         self.ordem = (k, desc)
         return self

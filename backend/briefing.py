@@ -102,6 +102,19 @@ def montar(comum: dict, eventos: list[dict], hoje: date, ontem: date) -> tuple[s
     return texto, html_corpo
 
 
+def reservar(db, tabela: str, chave: str, valor, coluna: str, dia: str) -> bool:
+    """Marca o dia num update só, antes de enviar. False se outra rodada já marcou: ela é quem envia."""
+    return bool(
+        db.table(tabela).update({coluna: dia}).eq(chave, valor)
+        .or_(f"{coluna}.is.null,{coluna}.neq.{dia}").execute().data
+    )
+
+
+def liberar(db, tabela: str, chave: str, valor, coluna: str, dia: str, anterior) -> None:
+    """Desfaz a reserva quando o envio falha, para a próxima rodada tentar de novo."""
+    db.table(tabela).update({coluna: anterior}).eq(chave, valor).eq(coluna, dia).execute()
+
+
 def enviar_briefings(agora: datetime | None = None, pausa: float = PAUSA_ENVIO) -> dict:
     agora = agora or datetime.now(timezone.utc)
     hoje = agora.astimezone(alertas.BRT).date()
@@ -114,7 +127,7 @@ def enviar_briefings(agora: datetime | None = None, pausa: float = PAUSA_ENVIO) 
     prefs = db.table("preferencias_usuario").select("*").execute().data or []
     # Idempotente por canal: quem já recebeu hoje não recebe de novo (retry do cron ou disparo manual).
     envios = [
-        (p["user_id"], canal) for p in prefs for canal, ultimo in CANAIS.items()
+        (p["user_id"], canal, p.get(ultimo)) for p in prefs for canal, ultimo in CANAIS.items()
         if p.get(canal) and p.get(ultimo) != hoje.isoformat()
     ]
     # Um envio por pessoa e canal: quem quer os dois conta duas vezes.
@@ -129,7 +142,7 @@ def enviar_briefings(agora: datetime | None = None, pausa: float = PAUSA_ENVIO) 
         import telegram_grupos  # tardio: telegram_grupos importa este módulo
         resumo["grupos"] = telegram_grupos.enviar_briefings(db, grupos, comum, hoje, ontem)
     emails: dict = {}
-    for uid, canal in envios:
+    for uid, canal, anterior in envios:
         telegram = canal == "briefing_telegram"
         try:
             destino = alertas._chat_telegram(db, uid) if telegram else alertas._email_do_usuario(db, emails, uid)
@@ -141,11 +154,17 @@ def enviar_briefings(agora: datetime | None = None, pausa: float = PAUSA_ENVIO) 
                 .eq("dia", ontem.isoformat()).execute().data or []
             )
             texto, corpo = montar(comum, eventos, hoje, ontem)
-            if telegram:
-                telegram_bot.enviar_mensagem(destino, texto)
-            else:
-                alertas.enviar_email(destino, f"Briefing do mercado, {hoje.strftime('%d/%m/%Y')}", texto, corpo)
-            db.table("preferencias_usuario").update({CANAIS[canal]: hoje.isoformat()}).eq("user_id", uid).execute()
+            dia, coluna = hoje.isoformat(), CANAIS[canal]
+            if not reservar(db, "preferencias_usuario", "user_id", uid, coluna, dia):
+                continue  # outra rodada já enviou ou está enviando
+            try:
+                if telegram:
+                    telegram_bot.enviar_mensagem(destino, texto)
+                else:
+                    alertas.enviar_email(destino, f"Briefing do mercado, {hoje.strftime('%d/%m/%Y')}", texto, corpo)
+            except Exception:
+                liberar(db, "preferencias_usuario", "user_id", uid, coluna, dia, anterior)
+                raise
             resumo["enviados"] += 1
         except Exception as exc:
             if telegram:  # sem traceback: a URL da Bot API leva o token nos logs
