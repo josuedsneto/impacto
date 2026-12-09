@@ -67,3 +67,10 @@ def job_resumo_semanal():
     """Resumo da semana no Telegram, às sextas, para quem tem o briefing do Telegram ligado."""
     import resumo_semanal
     return resumo_semanal.enviar_resumos()
+
+
+@router.post("/fechamento", dependencies=[Depends(require_job_secret)])
+def job_fechamento():
+    """Fechamento do dia no Telegram (privado), em dias úteis, para quem tem o briefing do Telegram ligado."""
+    import fechamento
+    return fechamento.enviar_fechamentos()
