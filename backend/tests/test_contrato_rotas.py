@@ -57,6 +57,7 @@ CONTRATO = [
     ('POST', '/api/jobs/alertas', ('tipos',), ('require_job_secret',), None, None),
     ('POST', '/api/jobs/aquecer-cache', (), ('require_job_secret',), None, None),
     ('POST', '/api/jobs/briefing', (), ('require_job_secret',), None, None),
+    ('POST', '/api/jobs/fechamento', (), ('require_job_secret',), None, None),
     ('POST', '/api/jobs/resumo-semanal', (), ('require_job_secret',), None, None),
     ('POST', '/api/jump-diffusion', ('request', 'body', 'user'), ('get_current_user',), None, '15 per 1 minute'),
     ('GET', '/api/market/analysis', ('request', 'ticker', 'start', 'end', 'user', 'indicators', 'rsi_period', 'bb_window', 'bb_std', 'macd_fast', 'macd_slow', 'macd_signal', 'stoch_k', 'stoch_d', 'cci_period', 'sma_periods', 'ema_periods'), ('get_current_user',), None, '20 per 1 minute'),
