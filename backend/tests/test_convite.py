@@ -39,10 +39,12 @@ def admin(api):
 
 
 def test_admin_convida_e_vincula(admin, supa_auth):
+    # redirect_to do cliente é ignorado: o destino é fixo no servidor
     r = admin.post("/api/admin/convites", json={"email": " Novo@X.com ", "usina_id": USINA,
-                                                  "redirect_to": "https://app.test/nova-senha"})
+                                                  "redirect_to": "https://mal.test/x"})
     assert r.status_code == 200 and r.json()["convidado"] is True
-    assert supa_auth.auth.admin.convites == [("novo@x.com", {"redirect_to": "https://app.test/nova-senha"})]
+    assert supa_auth.auth.admin.convites == [("novo@x.com", {"redirect_to": f"{admin_router.SITE_URL}/nova-senha"})]
+    assert admin_router.SITE_URL.startswith("https://")
     assert ("novo", USINA) in supa_auth.db["user_usinas"]
 
 

@@ -5,29 +5,10 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { erroNovaSenha, SENHA_MIN } from '@/lib/senha'
+import { abrirSessao } from '@/lib/sessao-link'
 
 const campo =
   'w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring'
-
-// Abre a sessão de recuperação (ou de convite) vinda do link do e-mail.
-// Aceita os três formatos do Supabase: ?code= (PKCE), ?token_hash= e #access_token=.
-async function abrirSessao(supabase: ReturnType<typeof createClient>): Promise<boolean> {
-  const url = new URL(window.location.href)
-  const tokenHash = url.searchParams.get('token_hash')
-  const tipo = url.searchParams.get('type')
-  const hash = new URLSearchParams(url.hash.slice(1))
-  const access = hash.get('access_token')
-  const refresh = hash.get('refresh_token')
-  if (tokenHash && (tipo === 'recovery' || tipo === 'invite')) {
-    await supabase.auth.verifyOtp({ token_hash: tokenHash, type: tipo })
-  } else if (access && refresh) {
-    await supabase.auth.setSession({ access_token: access, refresh_token: refresh })
-  }
-  // ?code= é trocado pelo próprio cliente ao iniciar; getUser espera isso terminar.
-  if (tokenHash || access || url.searchParams.has('code')) window.history.replaceState(null, '', url.pathname)
-  const { data } = await supabase.auth.getUser()
-  return !!data.user
-}
 
 export default function NovaSenhaPage() {
   const router = useRouter()
@@ -38,7 +19,7 @@ export default function NovaSenhaPage() {
   const [salvando, setSalvando] = useState(false)
 
   useEffect(() => {
-    abrirSessao(createClient())
+    abrirSessao(createClient().auth, window.location.href, c => window.history.replaceState(null, '', c))
       .then(ok => setEstado(ok ? 'pronto' : 'invalido'))
       .catch(() => setEstado('invalido'))
   }, [])
@@ -70,7 +51,7 @@ export default function NovaSenhaPage() {
 
       {estado === 'invalido' && (
         <p role="alert" className="text-sm text-destructive">
-          Link inválido ou expirado. Peça um novo na tela de entrada.
+          Link inválido ou expirado. Abra o link no mesmo navegador em que pediu a troca, ou peça um novo na tela de entrada.
         </p>
       )}
 

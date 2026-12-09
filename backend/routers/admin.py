@@ -274,13 +274,14 @@ def admin_usinas_usuarios_list(request: Request, usina_id: str, _: Annotated[dic
     return {"user_ids": [r["user_id"] for r in rows]}
 
 
+# Destino do link do convite: fixo no servidor, nunca vindo do cliente.
+SITE_URL = os.getenv("SITE_URL", "https://sugarcane-two.vercel.app").rstrip("/")
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
 class ConviteBody(BaseModel):
     email: str = Field(max_length=254)
     usina_id: UUID
-    redirect_to: str | None = Field(default=None, max_length=500, pattern=r"^https?://")
 
     @field_validator("email")
     @classmethod
@@ -300,9 +301,9 @@ def admin_convidar(request: Request, body: ConviteBody, _: Annotated[dict, Depen
     if existente:
         user_id = existente.id
     else:
-        opcoes = {"redirect_to": body.redirect_to} if body.redirect_to else {}
         try:
-            user_id = supa.auth.admin.invite_user_by_email(body.email, opcoes).user.id
+            user_id = supa.auth.admin.invite_user_by_email(
+                body.email, {"redirect_to": f"{SITE_URL}/nova-senha"}).user.id
         except Exception:
             logger.exception("Falha ao enviar convite.")
             raise HTTPException(status_code=502, detail="Não foi possível enviar o convite. Tente mais tarde.")

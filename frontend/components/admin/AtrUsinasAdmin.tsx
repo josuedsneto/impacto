@@ -63,7 +63,6 @@ export function AtrUsinasAdmin() {
         body: JSON.stringify({
           email: conviteEmail.trim(),
           usina_id: conviteUsina,
-          redirect_to: window.location.origin + "/nova-senha",
         }),
       });
       toast.success(r.convidado ? "Convite enviado." : "Usuário já existia: acesso à usina liberado.");
