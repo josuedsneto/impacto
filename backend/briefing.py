@@ -119,10 +119,15 @@ def enviar_briefings(agora: datetime | None = None, pausa: float = PAUSA_ENVIO) 
     ]
     # Um envio por pessoa e canal: quem quer os dois conta duas vezes.
     resumo = {"destinatarios": len(envios), "enviados": 0, "sem_email": 0, "sem_telegram": 0, "erros": 0}
-    if not envios:
+    grupos = [g for g in db.table("telegram_grupos").select("*").execute().data or []
+              if g.get("briefing_ultimo_envio") != hoje.isoformat()]
+    if not envios and not grupos:
         return resumo
 
     comum = conteudo_comum(hoje)  # uma vez por rodada (DEC-24)
+    if grupos:
+        import telegram_grupos  # tardio: telegram_grupos importa este módulo
+        resumo["grupos"] = telegram_grupos.enviar_briefings(db, grupos, comum, hoje, ontem)
     emails: dict = {}
     for uid, canal in envios:
         telegram = canal == "briefing_telegram"
