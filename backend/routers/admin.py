@@ -277,14 +277,15 @@ def admin_usinas_usuarios_list(request: Request, usina_id: str, _: Annotated[dic
 TAMANHO_PAGINA_TABELA = 1000
 
 
-def _ler(supa, tabela: str, colunas: str, ordem: str) -> list:
-    """Lê a tabela inteira em páginas: o PostgREST devolve no máximo 1000 linhas por chamada."""
+def _ler(supa, tabela: str, colunas: str, *ordem: str) -> list:
+    """Lê a tabela inteira em páginas: o PostgREST devolve no máximo 1000 linhas por chamada.
+    Ordena por todas as colunas de `ordem` (a chave primária), para a paginação ser estável."""
     linhas, inicio = [], 0
     while True:
-        lote = (
-            supa.table(tabela).select(colunas).order(ordem)
-            .range(inicio, inicio + TAMANHO_PAGINA_TABELA - 1).execute().data
-        )
+        consulta = supa.table(tabela).select(colunas)
+        for coluna in ordem:
+            consulta = consulta.order(coluna)
+        lote = consulta.range(inicio, inicio + TAMANHO_PAGINA_TABELA - 1).execute().data
         linhas.extend(lote)
         if len(lote) < TAMANHO_PAGINA_TABELA:
             return linhas
@@ -309,13 +310,14 @@ def admin_uso(request: Request, _: Annotated[dict, Depends(require_admin)]):
 
     nomes = {r["id"]: r["nome"] for r in _ler(supa, "usinas", "id,nome", "id")}
     usinas_por_user: dict = {}
-    for r in _ler(supa, "user_usinas", "user_id,usina_id", "user_id"):
-        usinas_por_user.setdefault(r["user_id"], []).append(nomes[r["usina_id"]])
+    for r in _ler(supa, "user_usinas", "user_id,usina_id", "user_id", "usina_id"):
+        if nome := nomes.get(r["usina_id"]):
+            usinas_por_user.setdefault(r["user_id"], []).append(nome)
     telegram = {r["user_id"] for r in _ler(supa, "telegram_vinculos", "user_id,chat_id", "user_id") if r["chat_id"] is not None}
     briefing = {r["user_id"] for r in _ler(supa, "preferencias_usuario", "user_id,briefing_telegram", "user_id") if r["briefing_telegram"]}
     alertas: dict = {}
-    for r in _ler(supa, "alert_rules", "user_id,ativo", "id"):
-        if r["ativo"]:
+    for r in _ler(supa, "alert_rules", "user_id,ativo,grupo_chat_id", "id"):
+        if r["ativo"] and r["grupo_chat_id"] is None:  # só alertas pessoais; os de grupo não contam
             alertas[r["user_id"]] = alertas.get(r["user_id"], 0) + 1
     grupos = _ler(supa, "telegram_grupos", "chat_id", "chat_id")
 
