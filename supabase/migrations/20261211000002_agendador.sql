@@ -27,7 +27,7 @@ $$;
 
 -- Desagenda pelo nome antes de agendar: rodar de novo não duplica.
 SELECT cron.unschedule(jobname) FROM cron.job
-WHERE jobname IN ('impacto-acordar', 'impacto-briefing', 'impacto-pregao', 'impacto-alertas', 'impacto-semana');
+WHERE jobname IN ('impacto-acordar', 'impacto-briefing', 'impacto-pregao', 'impacto-alertas', 'impacto-semana', 'impacto-aquecer');
 
 -- Acorda o Render Free durante o dia útil, para os jobs não esperarem o boot.
 SELECT cron.schedule('impacto-acordar', '*/10 10-23 * * 1-5',
@@ -41,3 +41,6 @@ SELECT cron.schedule('impacto-pregao', '11,41 12-20 * * 1-5',
 SELECT cron.schedule('impacto-alertas', '2 22 * * 1-5', $$SELECT agendador.disparar('alertas')$$);
 -- Sexta, 19h32 de Brasília: resumo semanal.
 SELECT cron.schedule('impacto-semana', '32 22 * * 5', $$SELECT agendador.disparar('resumo-semanal')$$);
+
+-- Preenche o cache de preços logo depois do primeiro ping (7h05 BRT).
+SELECT cron.schedule('impacto-aquecer', '5 10 * * 1-5', $$SELECT agendador.disparar('aquecer-cache')$$);

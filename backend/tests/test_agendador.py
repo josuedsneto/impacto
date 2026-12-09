@@ -9,6 +9,7 @@ JOBS = {
     "impacto-pregao": ("11,41 12-20 * * 1-5", "alertas?tipos=preco_cruza,variacao_diaria"),
     "impacto-alertas": ("2 22 * * 1-5", "alertas"),
     "impacto-semana": ("32 22 * * 5", "resumo-semanal"),
+    "impacto-aquecer": ("5 10 * * 1-5", "aquecer-cache"),
 }
 
 
