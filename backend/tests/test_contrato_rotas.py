@@ -16,6 +16,7 @@ from limiter import limiter
 
 CONTRATO = [
     ('GET', '/api/admin/config', ('request', 'user'), ('require_admin',), None, '20 per 1 minute'),
+    ('POST', '/api/admin/convites', ('request', 'body', '_'), ('require_admin',), None, '10 per 1 minute'),
     ('PUT', '/api/admin/config/{key}', ('request', 'key', 'body', 'user'), ('require_admin',), None, '20 per 1 minute'),
     ('POST', '/api/admin/market/backfill/{ticker}', ('request', 'ticker', 'user'), ('require_admin',), None, '5 per 1 minute'),
     ('GET', '/api/admin/suggestions', ('request', 'user', 'status', 'limit', 'offset'), ('require_admin',), None, '20 per 1 minute'),

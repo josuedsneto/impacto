@@ -7,7 +7,7 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Annotated
 from uuid import UUID
 from fastapi import Depends, HTTPException, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from auth import require_admin
 from market_cache import backfill_ticker, supa_client
 from postgrest.exceptions import APIError
@@ -347,3 +347,49 @@ def admin_uso(request: Request, _: Annotated[dict, Depends(require_admin)]):
         },
         "usuarios": linhas,
     }
+
+
+# Destino do link do convite: fixo no servidor, nunca vindo do cliente.
+SITE_URL = os.getenv("SITE_URL", "https://sugarcane-two.vercel.app").rstrip("/")
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+class ConviteBody(BaseModel):
+    email: str = Field(max_length=254)
+    usina_id: UUID
+
+    @field_validator("email")
+    @classmethod
+    def _email_valido(cls, v: str) -> str:
+        v = v.strip().lower()
+        if not EMAIL_RE.match(v):
+            raise ValueError("E-mail inválido.")
+        return v
+
+
+@router.post("/api/admin/convites")
+@limiter.limit("10/minute")
+def admin_convidar(request: Request, body: ConviteBody, _: Annotated[dict, Depends(require_admin)]):
+    """Admin: convida por e-mail e vincula à usina. Se o usuário já existe, só vincula."""
+    supa = supa_client()
+    if not supa.table("usinas").select("id").eq("id", str(body.usina_id)).execute().data:
+        raise HTTPException(status_code=400, detail="Usina não encontrada.")
+    existente = next((u for u in _todos_usuarios(supa) if (u.email or "").lower() == body.email), None)
+    if existente:
+        user_id = existente.id
+    else:
+        try:
+            user_id = supa.auth.admin.invite_user_by_email(
+                body.email, {"redirect_to": f"{SITE_URL}/nova-senha"}).user.id
+        except Exception:
+            logger.exception("Falha ao enviar convite.")
+            raise HTTPException(status_code=502, detail="Não foi possível enviar o convite. Tente mais tarde.")
+    try:
+        supa.table("user_usinas").upsert(
+            {"user_id": str(user_id), "usina_id": str(body.usina_id)},
+            on_conflict="user_id,usina_id", ignore_duplicates=True,
+        ).execute()
+    except APIError:
+        logger.exception("Falha ao vincular usuário à usina.")
+        raise HTTPException(status_code=400, detail="Não foi possível vincular à usina.")
+    return {"ok": True, "convidado": existente is None}
