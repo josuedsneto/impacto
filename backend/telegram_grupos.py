@@ -15,6 +15,7 @@ import market_cache
 import telegram_bot
 import telegram_comandos as tc  # import circular: só usar dentro das funções
 import telegram_fixar
+import telegram_teclado
 from routers import alertas as rotas_alertas
 
 TIPOS_CHAT = ("group", "supergroup")
@@ -22,6 +23,11 @@ COMANDO_RE = re.compile(r"^/([^\s@/]+)(?:@(\w+))?(?:\s+(.*))?$", re.DOTALL)
 UUID = r"([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})"
 BOTAO_REGRA_RE = re.compile(r"(gpausar|greativar|gapagar|gconfirmar|gcancelar):" + UUID)
 BOTAO_GRUPO_RE = re.compile(r"(gcon|gdes|gnao):" + UUID + r":([0-9]+)")  # usina e quem pediu
+BOTAO_CONSULTA_RE = re.compile(r"gconsulta:(cotacao|briefing|semana|alertas)")
+BOTOES_CONSULTA = [  # botões do menu (2x2), na mensagem; cada toque manda uma mensagem nova com o resultado
+    [{"text": "Cotação", "callback_data": "gconsulta:cotacao"}, {"text": "Briefing", "callback_data": "gconsulta:briefing"}],
+    [{"text": "Semana", "callback_data": "gconsulta:semana"}, {"text": "Alertas", "callback_data": "gconsulta:alertas"}],
+]
 COMANDOS = {"conectar", "desconectar", "cotacao", "briefing", "semana", "alerta", "alertas", "posicao", "fixar",
             "ajuda", "help", "start", "menu"}
 
@@ -98,15 +104,17 @@ def _excesso(quem, chat_id: int) -> int:
 
 # ── Ligar e desligar ───────────────────────────────────────────────────────────
 
-def _ligar(chat_id: int, usina_id: str, nome: str, user: dict) -> str:
+def _ligar(chat_id: int, usina_id: str, nome: str, user: dict):
+    """(texto, botões). Ligar muda a lista do "/" do grupo."""
     try:
         market_cache.supa_client().table("telegram_grupos").insert(
             {"chat_id": chat_id, "usina_id": usina_id, "vinculado_por": user["id"]}).execute()
     except Exception:
         if _grupo(chat_id):  # corrida: outra pessoa ligou primeiro (chave primária)
-            return MSG_JA_LIGADO
+            return MSG_JA_LIGADO, None
         raise
-    return f"Grupo ligado à usina {nome}. Envie /ajuda para ver os comandos."
+    telegram_teclado.atualizar_comandos()
+    return f"Grupo ligado à usina {nome}. Envie /ajuda para ver os comandos.", BOTOES_CONSULTA
 
 
 def _conectar(chat_id: int, quem: int | None):
@@ -116,7 +124,7 @@ def _conectar(chat_id: int, quem: int | None):
         return "Você não está associado a nenhuma usina.", None
     if len(usinas) == 1:
         ((uid, nome),) = usinas.items()
-        return _ligar(chat_id, uid, nome, user), None
+        return _ligar(chat_id, uid, nome, user)
     return "A qual usina ligar este grupo?", [
         [{"text": nome, "callback_data": f"gcon:{uid}:{quem}"}]
         for uid, nome in sorted(usinas.items(), key=lambda u: u[1])]
@@ -227,6 +235,8 @@ def _executar(chat_id: int, quem: int | None, nome: str, args: str):
     """(texto, botões)."""
     if nome == "start" and args:
         return MSG_START, None
+    if nome == "menu":
+        telegram_teclado.atualizar_comandos()
     grupo = _grupo(chat_id)
     if nome == "conectar":
         return (MSG_JA_LIGADO, None) if grupo else _conectar(chat_id, quem)
@@ -246,7 +256,7 @@ def _executar(chat_id: int, quem: int | None, nome: str, args: str):
         return tc._alerta(_da_usina(quem, grupo), chat_id, args, grupo_chat_id=chat_id)
     if nome == "alertas":
         return _alertas(grupo)
-    return AJUDA, None
+    return AJUDA, BOTOES_CONSULTA  # ajuda, help, start e menu
 
 
 def tratar_mensagem(mensagem: dict) -> None:
@@ -290,41 +300,47 @@ def tratar_botao(callback: dict) -> str:
     """Botão tocado em grupo; devolve o aviso curto. Botão pessoal só orienta. Exceções: telegram_comandos."""
     mensagem, dados = callback["message"], callback["data"]
     regra, ligacao = BOTAO_REGRA_RE.fullmatch(dados), BOTAO_GRUPO_RE.fullmatch(dados)
-    if not (regra or ligacao):
+    consulta = BOTAO_CONSULTA_RE.fullmatch(dados)
+    if not (regra or ligacao or consulta):
         return MSG_PRIVADO
     chat_id, quem = mensagem["chat"]["id"], _remetente(callback["from"])
     if _excesso(quem, chat_id):
         return tc.MSG_LIMITE
+    if consulta:  # mesmo resultado do comando, em mensagem nova; a do menu fica como está
+        resposta, botoes = _executar(chat_id, quem, consulta.group(1), "")
+        tc._enviar(chat_id, resposta, botoes)  # falha de envio sobe até tc.tratar_botao, que avisa MSG_FALHA
+        return ""
     if regra:
         texto, botoes, aviso = _botao_regra(chat_id, quem, *regra.groups())
     else:
         acao, usina_id, dono = ligacao.groups()
         if dono != str(quem):
             return "Só quem pediu pode usar este botão."
-        texto = aviso = _botao_ligacao(chat_id, quem, acao, usina_id)
-        botoes = []
+        texto, botoes = _botao_ligacao(chat_id, quem, acao, usina_id)
+        aviso = texto
     if texto:
         tc._seguro(telegram_bot.editar_mensagem, chat_id, mensagem["message_id"], texto,
                    {"inline_keyboard": botoes or []})
     return aviso
 
 
-def _botao_ligacao(chat_id: int, quem: int | None, acao: str, usina_id: str) -> str:
+def _botao_ligacao(chat_id: int, quem: int | None, acao: str, usina_id: str):
+    """(texto, botões)."""
     if acao == "gnao":
-        return "Nada mudou."
+        return "Nada mudou.", None
     grupo = _grupo(chat_id)
     if acao == "gcon":
         if grupo:
-            return MSG_JA_LIGADO
+            return MSG_JA_LIGADO, None
         user = _pessoa(quem)
         nome = telegram_fixar._usinas(user).get(usina_id)
-        return _ligar(chat_id, usina_id, nome, user) if nome else MSG_OUTRA_USINA
+        return _ligar(chat_id, usina_id, nome, user) if nome else (MSG_OUTRA_USINA, None)
     if not grupo or grupo["usina_id"] != usina_id:
-        return "Este pedido não vale mais."
+        return "Este pedido não vale mais.", None
     _da_usina(quem, grupo)
     (market_cache.supa_client().table("telegram_grupos").delete()
      .eq("chat_id", chat_id).eq("usina_id", usina_id).execute())  # as regras vão junto (ON DELETE CASCADE)
-    return "Grupo desconectado. Os alertas do grupo foram apagados."
+    return "Grupo desconectado. Os alertas do grupo foram apagados.", None
 
 
 def _botao_regra(chat_id: int, quem: int | None, acao: str, rule_id: str) -> tuple[str, list | None, str]:

@@ -39,6 +39,20 @@ COMANDOS_TELEGRAM = [
     {"command": "ajuda", "description": "lista de comandos"},
 ]
 
+# Em grupos, a lista do "/" não tem posição nem fixação (são só na conversa privada).
+COMANDOS_GRUPO = [
+    {"command": "menu", "description": "mostra os botões de consulta"},
+    {"command": "cotacao", "description": "preço do açúcar, dólar e petróleo"},
+    {"command": "briefing", "description": "resumo do mercado agora"},
+    {"command": "semana", "description": "resumo da semana"},
+    {"command": "alerta", "description": "cria um alerta do grupo"},
+    {"command": "alertas", "description": "lista os alertas do grupo"},
+    {"command": "conectar", "description": "liga este grupo a uma usina"},
+    {"command": "desconectar", "description": "desliga este grupo da usina"},
+    {"command": "ajuda", "description": "lista de comandos"},
+]
+ESCOPO_GRUPOS = {"type": "all_group_chats"}
+
 MSG_MENU = "Menu ativado. Use os botões abaixo ou envie / para ver os comandos."
 
 
@@ -52,11 +66,12 @@ def comando_do_rotulo(texto: str) -> str | None:
 
 
 def atualizar_comandos() -> None:
-    """Melhor esforço: nunca levanta exceção."""
-    try:
-        telegram_bot.definir_comandos(COMANDOS_TELEGRAM)
-    except Exception as exc:
-        logger.warning("Telegram: não foi possível atualizar a lista de comandos (%s)", type(exc).__name__)
+    """Melhor esforço: nunca levanta exceção. As duas listas (privado e grupos) são independentes."""
+    for comandos, escopo in ((COMANDOS_TELEGRAM, None), (COMANDOS_GRUPO, ESCOPO_GRUPOS)):
+        try:
+            telegram_bot.definir_comandos(comandos, escopo)
+        except Exception as exc:
+            logger.warning("Telegram: não foi possível atualizar a lista de comandos (%s)", type(exc).__name__)
 
 
 def menu(user: dict, chat_id: int, args: str):

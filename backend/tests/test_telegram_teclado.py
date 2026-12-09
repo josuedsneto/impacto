@@ -153,10 +153,11 @@ def test_menu_mostra_teclado_e_atualiza_a_lista(bot):
     saida = bot.mensagem("/menu")
     assert _envios(saida) == [(tt.MSG_MENU, tt.TECLADO)]
     lista = [c for m, c in saida if m == "setMyCommands"]
-    assert len(lista) == 1
+    assert len(lista) == 2  # privado (sem escopo) e grupos
     nomes = [c["command"] for c in lista[0]["commands"]]
     assert nomes == ["menu", "cotacao", "alerta", "alertas", "posicao", "briefing", "semana", "fixar", "ajuda"]
-    assert all(c["description"] for c in lista[0]["commands"])
+    assert all(c["description"] for c in lista[0]["commands"]) and "scope" not in lista[0]
+    assert lista[1]["scope"] == {"type": "all_group_chats"}
 
 
 def test_menu_sem_vinculo_nao_manda_teclado(bot):
@@ -195,10 +196,35 @@ def test_setmycommands_sem_token_nao_levanta(monkeypatch):
     tt.atualizar_comandos()  # não pode levantar
 
 
+@pytest.mark.parametrize("falha_no_grupo", [False, True])
+def test_falha_de_uma_lista_nao_impede_a_outra(monkeypatch, caplog, falha_no_grupo):
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", TOKEN)
+    enviados = []
+
+    def post(url, json=None, **_):
+        enviados.append(json)
+        if ("scope" in json) == falha_no_grupo:
+            raise requests.Timeout(f"https://api.telegram.org/bot{TOKEN}/setMyCommands")
+        return SimpleNamespace(status_code=200)
+    monkeypatch.setattr(telegram_bot.requests, "post", post)
+    with caplog.at_level("WARNING"):
+        tt.atualizar_comandos()
+    assert len(enviados) == 2
+    assert enviados[1] == {"commands": tt.COMANDOS_GRUPO, "scope": {"type": "all_group_chats"}}
+    assert "scope" not in enviados[0] and enviados[0]["commands"] == tt.COMANDOS_TELEGRAM
+    assert caplog.text.count("RuntimeError") == 1 and TOKEN not in caplog.text  # só o tipo, sem a URL
+
+
+def test_lista_do_grupo_sem_posicao_nem_fixar():
+    nomes = [c["command"] for c in tt.COMANDOS_GRUPO]
+    assert nomes == ["menu", "cotacao", "briefing", "semana", "alerta", "alertas", "conectar", "desconectar", "ajuda"]
+    assert not {"posicao", "fixar"} & set(nomes)
+
+
 def test_vinculo_concluido_leva_teclado_e_atualiza_comandos(bot, monkeypatch):
     codigo = bot.api.post("/api/telegram/codigo").json()["codigo"]
     saida = bot.enviar({"message": {"text": f"/start {codigo}", "chat": {"id": 888, "type": "private"}}})
-    assert [m for m, _ in saida] == ["sendMessage", "setMyCommands"]
+    assert [m for m, _ in saida] == ["sendMessage", "setMyCommands", "setMyCommands"]
     assert _envios(saida)[0][1] == tt.TECLADO
 
 

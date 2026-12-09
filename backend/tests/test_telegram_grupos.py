@@ -5,6 +5,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from fastapi import HTTPException
 
 import alertas
 import briefing
@@ -32,7 +33,7 @@ def grupo(rodada):  # noqa: F811
 
     def falar(texto, de=555, chat=G, tipo="supergroup", **extra):
         msg = {"text": texto, "chat": {"id": chat, "type": tipo}, "from": {"id": de, "is_bot": False}, **extra}
-        return b.enviar({"message": msg})
+        return [(m, c) for m, c in b.enviar({"message": msg}) if m != "setMyCommands"]  # a lista é outro teste
 
     def dizer(texto, **kw):
         saida = falar(texto, **kw)
@@ -41,7 +42,7 @@ def grupo(rodada):  # noqa: F811
         return saida[0][1]["text"]
 
     def tocar(dados, de=555, chat=G):
-        return b.clicar(dados, chat=chat, de=de, tipo="supergroup")
+        return [(m, c) for m, c in b.clicar(dados, chat=chat, de=de, tipo="supergroup") if m != "setMyCommands"]
 
     b.falar, b.dizer_g, b.tocar = falar, dizer, tocar
     return b
@@ -136,6 +137,23 @@ def test_grupo_nao_ligado_so_ensina_a_conectar(grupo, cmd):
 def test_conectar_com_uma_usina(grupo):
     assert grupo.dizer_g("/conectar", chat=-1).startswith("Grupo ligado à usina")
     assert _grupos(grupo.supa)[-1] == UA
+
+
+def test_conectar_com_uma_usina_traz_os_botoes_de_consulta(grupo):
+    saida = grupo.enviar({"message": {"text": "/conectar", "chat": {"id": -1, "type": "supergroup"},
+                                      "from": {"id": 555, "is_bot": False}}})
+    assert [m for m, _ in saida] == ["setMyCommands", "setMyCommands", "sendMessage"]
+    assert saida[-1][1]["reply_markup"] == {"inline_keyboard": tg.BOTOES_CONSULTA}
+    assert [[b["callback_data"] for b in linha] for linha in saida[-1][1]["reply_markup"]["inline_keyboard"]] == [
+        ["gconsulta:cotacao", "gconsulta:briefing"], ["gconsulta:semana", "gconsulta:alertas"]]
+
+
+def test_gcon_atualiza_a_lista_do_grupo(grupo):
+    _usina(grupo.supa, "u1", UB, "Outra")
+    dados = _botoes(grupo.falar("/conectar", chat=-1))
+    saida = grupo.clicar(dados[0], chat=-1, de=555, tipo="supergroup")  # sem o filtro de setMyCommands
+    assert [m for m, _ in saida] == ["setMyCommands", "setMyCommands", "editMessageText", "answerCallbackQuery"]
+    assert saida[1][1]["scope"] == {"type": "all_group_chats"}
 
 
 @pytest.mark.parametrize("extra,msg", [
@@ -386,6 +404,120 @@ def test_falha_de_envio_ao_grupo_registra_e_nao_cai_para_outro_canal(grupo, monk
     (ev,) = _eventos(grupo.supa)
     assert (ev["enviado"], ev["erro"]) == (False, tg.ERRO_ENVIO)
     assert tentativas == [G] and grupo.emails == [] and TOKEN not in caplog.text
+
+
+# ── Menu e botões de consulta ──────────────────────────────────────────────────
+
+CONSULTAS = ["cotacao", "briefing", "semana", "alertas"]
+
+
+@pytest.mark.parametrize("cmd", ["menu", "ajuda", "help", "start"])
+def test_menu_do_grupo_traz_ajuda_e_botoes_de_consulta(grupo, cmd):
+    saida = grupo.falar(f"/{cmd}")
+    assert [m for m, _ in saida] == ["sendMessage"]
+    texto, marcacao = saida[0][1]["text"], saida[0][1]["reply_markup"]
+    assert texto == tg.AJUDA and set(marcacao) == {"inline_keyboard"}
+    assert [[b["text"] for b in linha] for linha in marcacao["inline_keyboard"]] == [
+        ["Cotação", "Briefing"], ["Semana", "Alertas"]]
+    assert _botoes(saida) == [f"gconsulta:{n}" for n in ("cotacao", "briefing", "semana", "alertas")]
+
+
+def test_menu_do_grupo_atualiza_a_lista_do_grupo(grupo):
+    saida = grupo.enviar({"message": {"text": "/menu", "chat": {"id": G, "type": "supergroup"},
+                                      "from": {"id": 555, "is_bot": False}}})
+    (lista,) = [c for m, c in saida if m == "setMyCommands" and "scope" in c]  # a do privado também sai
+    assert lista["scope"] == {"type": "all_group_chats"}
+    assert [c["command"] for c in lista["commands"]] == [c["command"] for c in tg.telegram_teclado.COMANDOS_GRUPO]
+    assert not {"posicao", "fixar"} & {c["command"] for c in lista["commands"]}
+
+
+def test_falha_na_lista_nao_impede_o_menu_do_grupo(grupo, monkeypatch):
+    original = telegram_bot.requests.post
+
+    def post(url, json=None, **kw):
+        if url.endswith("/setMyCommands"):
+            raise telegram_bot.requests.ConnectionError(url)
+        return original(url, json=json, **kw)
+    monkeypatch.setattr(telegram_bot.requests, "post", post)
+    assert [c["text"] for m, c in grupo.enviar({"message": {"text": "/menu", "chat": {"id": G, "type": "supergroup"},
+                                                           "from": {"id": 555, "is_bot": False}}})
+            if m == "sendMessage"] == [tg.AJUDA]
+
+
+def test_conectar_em_grupo_atualiza_a_lista_do_grupo(grupo):
+    saida = grupo.enviar({"message": {"text": "/conectar", "chat": {"id": -1, "type": "supergroup"},
+                                      "from": {"id": 555, "is_bot": False}}})
+    assert [m for m, _ in saida] == ["setMyCommands", "setMyCommands", "sendMessage"]
+    assert saida[1][1]["scope"] == {"type": "all_group_chats"}
+
+
+@pytest.mark.parametrize("de", [555, 777, 999])
+@pytest.mark.parametrize("nome", CONSULTAS)
+def test_botao_de_consulta_manda_mensagem_nova_com_o_resultado_do_comando(grupo, monkeypatch, nome, de):
+    _mercado_fixo(monkeypatch)
+    esperado = grupo.dizer_g(f"/{nome}", de=de)
+    saida = grupo.tocar(f"gconsulta:{nome}", de=de)
+    assert [m for m, _ in saida] == ["sendMessage", "answerCallbackQuery"]  # sem editMessageText: o menu fica
+    envio = saida[0][1]
+    assert envio["chat_id"] == G and envio["text"] == esperado and not SIGILO.search(envio["text"])
+    assert saida[1][1] == {"callback_query_id": "cb1", "text": ""}
+
+
+def test_falha_no_envio_do_botao_de_consulta_avisa_quem_tocou(grupo, monkeypatch, caplog):
+    original = telegram_bot.requests.post
+
+    def post(url, json=None, **kw):
+        if url.endswith("/sendMessage"):
+            raise telegram_bot.requests.ConnectionError(url)  # a URL traz o token
+        return original(url, json=json, **kw)
+    monkeypatch.setattr(telegram_bot.requests, "post", post)
+    saida = grupo.tocar("gconsulta:cotacao")
+    assert saida == [("answerCallbackQuery", {"callback_query_id": "cb1", "text": tc.MSG_FALHA})]
+    assert TOKEN not in caplog.text
+
+
+def test_botao_de_consulta_em_grupo_nao_ligado_so_ensina_a_conectar(grupo):
+    saida = grupo.tocar("gconsulta:cotacao", chat=-1)
+    assert [(m, c.get("text")) for m, c in saida] == [("sendMessage", tg.MSG_CONECTAR), ("answerCallbackQuery", "")]
+
+
+@pytest.mark.parametrize("dados", ["gconsulta:posicao", "gconsulta:fixar", "gconsulta:desconectar",
+                                   "gconsulta:COTACAO", "gconsulta:cotacao ", "gconsulta:cotacao:1", "gconsulta:"])
+def test_botao_de_consulta_fora_da_lista_nao_executa_nada(grupo, monkeypatch, dados):
+    _proibir_banco(monkeypatch)
+    antes = dict(_grupos(grupo.supa))
+    assert grupo.tocar(dados) == [("answerCallbackQuery", {"callback_query_id": "cb1", "text": tg.MSG_PRIVADO})]
+    assert _grupos(grupo.supa) == antes
+
+
+def test_toque_no_botao_gasta_um_so_limite(grupo, monkeypatch):
+    monkeypatch.setattr(tg, "LIMITE_PESSOA", (100, 60))
+    monkeypatch.setattr(tg, "LIMITE_GRUPO", (2, 60))
+    contagem = [[m for m, _ in grupo.tocar("gconsulta:cotacao", de=999)].count("sendMessage") for _ in range(2)]
+    assert contagem == [1, 1]
+    assert grupo.tocar("gconsulta:cotacao", de=999) == [("answerCallbackQuery", {"callback_query_id": "cb1",
+                                                                                 "text": tc.MSG_LIMITE})]
+
+
+@pytest.mark.parametrize("erro,aviso", [
+    (HTTPException(503, "Serviço indisponível agora."), "Serviço indisponível agora."),
+    (RuntimeError("falha interna"), tc.MSG_FALHA),
+])
+def test_erro_no_botao_vira_aviso_pelo_fluxo_existente(grupo, monkeypatch, erro, aviso):
+    def falha(user, chat_id, args):
+        raise erro
+    monkeypatch.setattr(tc, "_cotacao", falha)
+    assert grupo.tocar("gconsulta:cotacao") == [("answerCallbackQuery", {"callback_query_id": "cb1", "text": aviso})]
+
+
+def test_gcon_traz_os_botoes_de_consulta_na_mensagem_editada(grupo):
+    _usina(grupo.supa, "u1", UB, "Outra")
+    dados = _botoes(grupo.falar("/conectar", chat=-1))
+    saida = grupo.tocar(dados[0], chat=-1)
+    (edicao,) = [c for m, c in saida if m == "editMessageText"]
+    assert edicao["text"].startswith("Grupo ligado à usina") and edicao["reply_markup"] == {
+        "inline_keyboard": tg.BOTOES_CONSULTA}
+    assert _grupos(grupo.supa)[-1] in (UA, UB)
 
 
 # ── Limites e ajuda ────────────────────────────────────────────────────────────
