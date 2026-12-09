@@ -40,8 +40,9 @@ O workflow `.github/workflows/ci.yml` (nome `ci`, jobs `backend` e `frontend`) r
 
 ## Deploy
 
-- **Frontend:** Vercel, pela integração Git. Root Directory `frontend/` (a confirmar no painel).
-- **Backend:** Railway, pela integração Git, com `backend/railway.toml` (nixpacks, `uvicorn main:app`). Host público a confirmar; a Vercel aponta para ele pela variável `NEXT_PUBLIC_API_URL`.
+- **Backend:** Render Free, em `https://impacto-1.onrender.com`, com `render.yaml` (rootDir `backend/`, `uvicorn main:app`, health `/api/health`). Sem auto-deploy: suba pelo painel do Render (Manual Deploy). Free dorme sem uso; a primeira chamada demora.
+- **Frontend:** Vercel, pela integração Git. Root Directory `frontend/`. Aponta para a API pela variável `NEXT_PUBLIC_API_URL`.
+- **Agendamento:** Supabase pg_cron + pg_net chama `POST /api/jobs/<job>` com header `X-Job-Secret`, pela função `agendador.disparar(caminho)` (segredo `jobs_secret` no Vault).
 - Não há deploy por CLI nem por SSH: o CI só testa.
 
 **Não faça push na `main` sem autorização explícita.**
