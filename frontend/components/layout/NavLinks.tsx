@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ChevronDown } from "lucide-react";
@@ -88,7 +88,7 @@ function GrupoRecolhido({ label, items, onNavigate }: typeof AVANCADO & { onNavi
   const pathname = usePathname();
   const temAtiva = items.some((i) => i.href === pathname);
   const [aberto, setAberto] = useState(temAtiva);
-  const painelId = "nav-grupo-avancado";
+  const painelId = useId();
   return (
     <div>
       <button
@@ -101,13 +101,11 @@ function GrupoRecolhido({ label, items, onNavigate }: typeof AVANCADO & { onNavi
         {label}
         <ChevronDown aria-hidden className={cn("size-3.5 transition-transform", aberto && "rotate-180")} />
       </button>
-      {aberto && (
-        <div id={painelId}>
-          {items.map(({ href, label }) => (
-            <NavLink key={href} href={href} label={label} onNavigate={onNavigate} />
-          ))}
-        </div>
-      )}
+      <div id={painelId} hidden={!aberto}>
+        {items.map(({ href, label }) => (
+          <NavLink key={href} href={href} label={label} onNavigate={onNavigate} />
+        ))}
+      </div>
     </div>
   );
 }
