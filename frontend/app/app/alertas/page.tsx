@@ -178,7 +178,9 @@ export default function AlertasPage() {
   }
 
   const cheio = regras !== null && regras.length >= LIMITE_REGRAS;
-  const cartaoTelegram = <TelegramVinculo onMudou={setTelegramVinculado} />;
+  const cartaoTelegram = (
+    <TelegramVinculo onMudou={(v) => { setTelegramVinculado(v); setCanal(v ? "telegram" : "email"); }} />
+  );
 
   return (
     <div>
