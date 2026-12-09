@@ -13,6 +13,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
+import briefing
 import cambio
 import market_cache
 from auth import get_current_user
@@ -73,6 +74,12 @@ def secao_faixa_dolar(hoje: date) -> dict:
         "p95": round(float(b["p95"][-1]), 4),
         "data_dado": str(datas[-1]),
     }
+
+
+def secao_acucar_reais() -> dict:
+    """Açúcar em R$/t e R$/saca (mesma conta do briefing e do /cotacao)."""
+    (sb, data), (fx, _) = _ultimo_fechamento("SB=F"), _ultimo_fechamento("USDBRL=X")
+    return {**briefing.acucar_em_reais(sb, fx), "data": data}
 
 
 # ── Alertas, posições, análises ─────────────────────────────────────────────────
@@ -164,15 +171,25 @@ def painel_hoje(request: Request, user: Annotated[dict, Depends(get_current_user
     agora = datetime.now(timezone.utc)
     hoje = agora.astimezone(BRT).date()
     # Seções em paralelo: _secao nunca levanta, então .result() é seguro.
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    with ThreadPoolExecutor(max_workers=7) as pool:
         faixa = pool.submit(_secao, "faixa_dolar", secao_faixa_dolar, hoje)
         alertas = pool.submit(_secao, "alertas", secao_alertas, user, agora)
         posicoes = pool.submit(_secao, "posicoes", secao_posicoes, user, hoje)
         analises = pool.submit(_secao, "analises", secao_analises, user)
+        telegram = pool.submit(_secao, "telegram", secao_telegram, user)
+        acucar = pool.submit(_secao, "acucar_reais", secao_acucar_reais)
         return {
             "gerado_em": agora.isoformat(),
             "faixa_dolar": faixa.result(),
             "alertas": alertas.result(),
             "posicoes": posicoes.result(),
             "analises": analises.result(),
+            "telegram": telegram.result(),
+            "acucar_reais": acucar.result(),
         }
+
+
+def secao_telegram(user: dict) -> dict:
+    db = market_cache.supa_client()
+    vinc = db.table("telegram_vinculos").select("chat_id").eq("user_id", user["id"]).execute().data or []
+    return {"vinculado": bool(vinc and vinc[0]["chat_id"])}

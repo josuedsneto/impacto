@@ -1,5 +1,6 @@
 // Painel "Hoje": ordem de urgência dos cartões e variações do mercado (painel-hoje PNL-13, PNL-15).
-import type { PriceRow } from "@/lib/types/api";
+import { formatBRL } from "@/lib/format";
+import type { PainelAcucarReais, PriceRow } from "@/lib/types/api";
 
 /** Do mais urgente ao menos urgente. Mudar esta ordem muda a tela; o teste em painel.test.ts a fixa. */
 export const URGENCIA = ["alertas", "posicoes", "mercado", "faixa_dolar", "focus", "analises", "noticias"] as const;
@@ -9,7 +10,28 @@ export function ordenar<T extends { id: CartaoId }>(cartoes: T[]): T[] {
   return [...cartoes].sort((a, b) => URGENCIA.indexOf(a.id) - URGENCIA.indexOf(b.id));
 }
 
+export interface PassoComeceAqui {
+  id: "telegram" | "alerta" | "posicao";
+  rotulo: string;
+  href: string;
+  feito: boolean;
+}
+
+/** "Comece aqui" (PNL): três passos que se marcam sozinhos, pelos dados que o painel já traz. */
+export function passosComeceAqui(d: { telegramVinculado: boolean; alertasAtivos: number; posicoes: number }): PassoComeceAqui[] {
+  return [
+    { id: "telegram", rotulo: "Ligar o Telegram", href: "/app/alertas", feito: d.telegramVinculado },
+    { id: "alerta", rotulo: "Criar o primeiro alerta", href: "/app/alertas", feito: d.alertasAtivos > 0 },
+    { id: "posicao", rotulo: "Registrar uma posição", href: "/app/posicoes", feito: d.posicoes > 0 },
+  ];
+}
+
 const DIA_MS = 24 * 60 * 60 * 1000;
+
+/** Açúcar em reais, com R$/t e R$/saca (painel-hoje). */
+export function textoAcucarReais(d: PainelAcucarReais): string {
+  return `Em reais: ${formatBRL(d.t)}/t (${formatBRL(d.saca)}/saca)`;
+}
 
 /**
  * Variação (fração, 0,012 = 1,2%) no dia e na semana. Semana = último fechamento com data

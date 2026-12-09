@@ -472,6 +472,16 @@ def rodar_avaliacoes(agora: datetime | None = None, tipos: list[str] | None = No
     regras = consulta.execute().data or []
 
     resumo = {"avaliadas": 0, "disparadas": 0, "puladas": 0, "erros": 0}
+    validas = []
+    for r in regras:  # mesma validação da API: params gravados fora dela (ex.: horizonte enorme) não chegam à avaliação
+        try:
+            validar_params(r["tipo"], r["params"] or {})
+        except Exception:
+            logger.warning("Regra %s com parâmetros inválidos; pulada", r.get("id"))
+            resumo["erros"] += 1
+            continue
+        validas.append(r)
+    regras = validas
     emails: dict = {}
 
     def processar(regra: dict, condicao: bool, valor, msg: str) -> None:
@@ -516,8 +526,11 @@ def rodar_avaliacoes(agora: datetime | None = None, tipos: list[str] | None = No
             resumo["puladas"] += len(lista)
             continue
 
+        fech = _fechamentos(linhas)
         for regra in lista:
             try:
+                if tipos and regra["tipo"] == "variacao_diaria" and (not fech or fech[-1][0] != hoje.isoformat()):
+                    raise DadosInsuficientes  # rodada do pregão: sem barra de hoje, a "variação do dia" seria a de ontem
                 condicao, valor, msg = avaliar(regra, linhas, hoje)
             except DadosInsuficientes:
                 resumo["puladas"] += 1

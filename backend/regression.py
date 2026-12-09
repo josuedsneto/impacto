@@ -15,7 +15,6 @@ from typing import Optional
 import numpy as np
 import pandas as pd
 import requests
-import statsmodels.api as sm
 
 from market_cache import serie_fechamentos
 
@@ -234,6 +233,8 @@ def run_dolar_regression(inputs: dict) -> dict:
     y = df["taxa_dolar"].values.astype(float)
     X = df[feature_cols].values.astype(float)
 
+    import statsmodels.api as sm  # lazy: statsmodels pesa no import da API
+
     fitted = _ajuste_ols(X, y)
 
     entrada = _vetor_entrada(inputs, feature_cols)
@@ -257,6 +258,8 @@ def run_dolar_regression(inputs: dict) -> dict:
 
 
 def _ajuste_ols(X: np.ndarray, y: np.ndarray):
+    import statsmodels.api as sm  # lazy
+
     return sm.OLS(endog=y, exog=sm.add_constant(X, has_constant="add")).fit()
 
 
@@ -269,6 +272,8 @@ def avaliar_walk_forward(X: np.ndarray, y: np.ndarray, inicio: int = 36) -> dict
 
     r2_fora_amostra = 1 − SSE_modelo / SSE_random_walk (em log). Positivo só se o modelo erra menos.
     """
+    import statsmodels.api as sm  # lazy
+
     erros_modelo, erros_rw, erros_nivel = [], [], []
     for t in range(inicio, len(y)):
         ajuste = _ajuste_ols(X[:t], y[:t])

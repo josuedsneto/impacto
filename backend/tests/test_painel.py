@@ -32,6 +32,12 @@ def test_falha_de_uma_secao_devolve_as_outras(api, secoes_ok, monkeypatch):
     assert corpo["analises"] == {"dados": [], "motivo": None}
 
 
+def test_painel_traz_se_o_telegram_esta_ligado(api, secoes_ok, supa):
+    assert api.get("/api/painel/hoje").json()["telegram"] == {"dados": {"vinculado": False}, "motivo": None}
+    supa.table("telegram_vinculos").insert({"user_id": "u1", "chat_id": 555}).execute()
+    assert api.get("/api/painel/hoje").json()["telegram"]["dados"] == {"vinculado": True}
+
+
 def test_erro_inesperado_vira_motivo_generico(api, secoes_ok, monkeypatch):
     def explode(user, agora):
         raise RuntimeError("detalhe interno que não deve vazar")

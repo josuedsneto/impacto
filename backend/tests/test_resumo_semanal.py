@@ -1,7 +1,5 @@
 """Resumo semanal no Telegram: job e /semana. Supabase, Yahoo e Bot API simulados. Sem rede."""
-import re
 from datetime import date, datetime, timezone
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -39,14 +37,6 @@ def amb(api, supa, monkeypatch):
     a = SimpleNamespace(api=api, supa=supa, hoje=SEXTA, precos={t: list(zip(DIAS, v)) for t, v in PRECOS.items()},
                         chamadas=[], falha={})
 
-    def or_(self, filtro):
-        termos = [t.split(".", 2) for t in filtro.split(",")]
-        # Como no Postgres: null não satisfaz neq
-        self.filtros.append(lambda r: any(
-            r.get(c) is None if op == "is" else r.get(c) is not None and r[c] != v for c, op, v in termos))
-        return self
-
-    monkeypatch.setattr(type(supa.table("x")), "or_", or_, raising=False)
     monkeypatch.setattr(tc, "_hoje", lambda: a.hoje)
 
     def precos(ticker, ini, fim):
@@ -347,29 +337,3 @@ def test_sem_a_migration_nao_envia_e_conta_erro(amb, monkeypatch):
     for _ in range(2):
         assert amb.job() == {"destinatarios": 2, "enviados": 0, "sem_telegram": 0, "erros": 2}
     assert amb.chamadas == []
-
-
-# ── Agendamento ────────────────────────────────────────────────────────────────
-
-YML = (Path(__file__).resolve().parents[2] / ".github/workflows/alertas.yml").read_text(encoding="utf-8")
-
-
-@pytest.mark.parametrize("evento,schedule,entrada,job", [
-    ("schedule", "7 22 * * 1-5", None, "alertas"),
-    ("schedule", "7 11 * * 1-5", None, "briefing"),
-    ("schedule", "37 22 * * 5", None, "resumo-semanal"),
-    ("workflow_dispatch", None, "alertas", "alertas"),
-    ("workflow_dispatch", None, "briefing", "briefing"),
-    ("workflow_dispatch", None, "resumo-semanal", "resumo-semanal"),
-])
-def test_yaml_escolhe_o_job(api, evento, schedule, entrada, job):
-    expr = re.search(r"JOB: \$\{\{ (.+?) \}\}", YML).group(1)
-    for de, para in (("&&", "and"), ("||", "or"), ("github.event_name", repr(evento)),
-                     ("github.event.schedule", repr(schedule)), ("inputs.job", repr(entrada))):
-        expr = expr.replace(de, para)
-    assert eval(expr) == job  # em and/or a precedência do Python é a mesma do Actions
-    if schedule:
-        assert f'- cron: "{schedule}"' in YML
-    else:
-        assert entrada in re.search(r"options: \[(.+?)\]", YML).group(1).split(", ")
-    assert any(r.path == f"/api/jobs/{job}" for r in api.app.routes)

@@ -22,7 +22,7 @@ class _Resp:
 class _Query:
     def __init__(self, db, tabela):
         self.db, self.tabela = db, tabela
-        self.filtros, self.ordem, self.intervalo, self.op = [], None, None, "select"
+        self.filtros, self.ordens, self.intervalo, self.op = [], [], None, "select"
 
     def select(self, *_):
         return self
@@ -47,8 +47,15 @@ class _Query:
         self.filtros.append(lambda r: r.get(k) != v)
         return self
 
+    def or_(self, filtro):
+        termos = [t.split(".", 2) for t in filtro.split(",")]
+        # Como no Postgres: null não satisfaz neq
+        self.filtros.append(lambda r: any(
+            r.get(c) is None if op == "is" else r.get(c) is not None and r[c] != v for c, op, v in termos))
+        return self
+
     def order(self, k, desc=False):
-        self.ordem = (k, desc)
+        self.ordens.append((k, desc))
         return self
 
     def range(self, a, b):
@@ -109,8 +116,8 @@ class _Query:
                     del tabela[k]
             return _Resp([tabela[k] for k in alvo] if self.op == "update" else [])
         linhas = [r for r in tabela.values() if all(f(r) for f in self.filtros)]
-        if self.ordem:
-            linhas.sort(key=lambda r: r[self.ordem[0]], reverse=self.ordem[1])
+        for k, desc in reversed(self.ordens):  # ordenação estável: última chave primeiro
+            linhas.sort(key=lambda r: r[k], reverse=desc)
         a, b = self.intervalo or (0, LIMITE_POSTGREST - 1)
         # Como o PostgREST: nunca mais que LIMITE_POSTGREST linhas por requisição
         return _Resp(linhas[a : min(b + 1, a + LIMITE_POSTGREST)])

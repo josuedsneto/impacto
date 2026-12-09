@@ -8,6 +8,7 @@ import { EmptyState, ErrorState, Skeleton } from "@/components/ui/feedback";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
+import { emailValido } from "@/lib/senha";
 import {
   Table,
   TableBody,
@@ -43,6 +44,37 @@ export function AtrUsinasAdmin() {
   const [usinaUserIds, setUsinaUserIds] = useState<Set<string>>(new Set());
   const [loadingUsers, setLoadingUsers] = useState(false);
   const [toggling, setToggling] = useState<string | null>(null);
+
+  // Convite por e-mail
+  const [conviteEmail, setConviteEmail] = useState("");
+  const [conviteUsina, setConviteUsina] = useState("");
+  const [conviteErro, setConviteErro] = useState<string | null>(null);
+  const [convidando, setConvidando] = useState(false);
+
+  async function handleConvite(e: React.FormEvent) {
+    e.preventDefault();
+    setConviteErro(null);
+    if (!emailValido(conviteEmail)) return setConviteErro("E-mail inválido.");
+    if (!conviteUsina) return setConviteErro("Escolha a usina.");
+    setConvidando(true);
+    try {
+      const r = await apiFetch<{ convidado: boolean }>("/api/admin/convites", {
+        method: "POST",
+        body: JSON.stringify({
+          email: conviteEmail.trim(),
+          usina_id: conviteUsina,
+        }),
+      });
+      toast.success(r.convidado ? "Convite enviado." : "Usuário já existia: acesso à usina liberado.");
+      setConviteEmail("");
+      await fetchUsuarios();
+      if (managingUsina?.id === conviteUsina) await openManage(managingUsina);
+    } catch (e) {
+      setConviteErro((e as Error).message);
+    } finally {
+      setConvidando(false);
+    }
+  }
 
   async function fetchUsinas() {
     setLoading(true);
@@ -238,6 +270,47 @@ export function AtrUsinasAdmin() {
           </p>
         </div>
       )}
+
+      {/* Convite por e-mail */}
+      <div className="space-y-3 rounded-xl border border-border bg-card p-4">
+        <h3 className="text-sm font-semibold">Convidar por e-mail</h3>
+        <form onSubmit={handleConvite} className="flex flex-wrap items-end gap-2" noValidate>
+          <div className="min-w-48 flex-1 space-y-1">
+            <label htmlFor="convite_email" className="text-xs text-muted-foreground">E-mail</label>
+            <Input
+              id="convite_email"
+              type="email"
+              value={conviteEmail}
+              onChange={(e) => setConviteEmail(e.target.value)}
+              disabled={convidando}
+              required
+            />
+          </div>
+          <div className="space-y-1">
+            <label htmlFor="convite_usina" className="text-xs text-muted-foreground">Usina</label>
+            <select
+              id="convite_usina"
+              value={conviteUsina}
+              onChange={(e) => setConviteUsina(e.target.value)}
+              disabled={convidando}
+              required
+              className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+            >
+              <option value="">Escolha...</option>
+              {usinas.map((u) => (
+                <option key={u.id} value={u.id}>{u.nome}</option>
+              ))}
+            </select>
+          </div>
+          <Button type="submit" disabled={convidando}>
+            {convidando ? "Enviando..." : "Convidar"}
+          </Button>
+        </form>
+        <p aria-live="polite" className="text-sm text-destructive">{conviteErro}</p>
+        <p className="text-xs text-muted-foreground">
+          Se a pessoa já tem conta, só libera o acesso à usina.
+        </p>
+      </div>
 
       {/* Create usina form */}
       <div className="space-y-3 rounded-xl border border-border bg-card p-4">

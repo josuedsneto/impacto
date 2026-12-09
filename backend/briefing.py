@@ -8,6 +8,7 @@ import time
 from datetime import date, datetime, timedelta, timezone
 
 import alertas
+import constantes
 import market_cache
 import telegram_bot
 from focus import fetch_indicator
@@ -19,6 +20,7 @@ logger = logging.getLogger(__name__)
 
 PAUSA_ENVIO = 0.6  # DEC-24: Resend aceita ~2 req/s no plano gratuito
 INDISPONIVEL = "indisponível no momento"
+SACAS_POR_T = 20  # saca de 50 kg
 # Opt-in de cada canal → coluna com o dia do último envio. Os canais são independentes.
 CANAIS = {"briefing_email": "briefing_ultimo_envio", "briefing_telegram": "briefing_telegram_ultimo_envio"}
 
@@ -43,6 +45,18 @@ def _mercado(ticker: str, hoje: date) -> dict | None:
     return {"spot": ultimo, "var": (ultimo / anterior - 1) * 100, "data": data}
 
 
+def acucar_em_reais(sb: float, fx: float) -> dict:
+    """SB=F (¢/lb) × dólar × fator → R$/t, e R$/saca de 50 kg. Fator: fator_conversao_mtm (22,0462 × 1,04).
+    O breakeven_fator_conversao é o mesmo fator ÷ 20 (saca de 50 kg)."""
+    fator = constantes._ler_constantes("fator_conversao_mtm")["fator_conversao_mtm"]
+    tonelada = sb * fx * fator
+    return {"t": tonelada, "saca": tonelada / SACAS_POR_T}
+
+
+def texto_acucar_reais(r: dict) -> str:
+    return f"Açúcar em reais: R$ {alertas._num(r['t'], 2)}/t (R$ {alertas._num(r['saca'], 2)}/saca)"
+
+
 def conteudo_comum(hoje: date) -> dict:
     """Seções iguais para todos os destinatários. Montado uma vez por rodada."""
     focus = {}
@@ -51,9 +65,11 @@ def conteudo_comum(hoje: date) -> dict:
             focus[nome] = fetch_indicator(nome, str(hoje.year), hoje).get("value")
         except Exception:
             focus[nome] = None
+    acucar, dolar = _mercado("SB=F", hoje), _mercado("USDBRL=X", hoje)
     return {
-        "acucar": _mercado("SB=F", hoje),
-        "dolar": _mercado("USDBRL=X", hoje),
+        "acucar": acucar,
+        "dolar": dolar,
+        "acucar_reais": acucar_em_reais(acucar["spot"], dolar["spot"]) if acucar and dolar else None,
         "focus": focus,
         "manchetes": buscar_manchetes(3),
     }
@@ -62,7 +78,7 @@ def conteudo_comum(hoje: date) -> dict:
 def _linha_mercado(rotulo: str, m: dict | None) -> str:
     if not m:
         return f"{rotulo}: {INDISPONIVEL}"
-    return f"{rotulo}: {alertas._num(m['spot'], 4)} ({m['var']:+.2f}%), fechamento de {alertas._data_br(m['data'])}"
+    return f"{rotulo}: {alertas._num(m['spot'], 4)} ({m['var']:+.2f}%), último preço de {alertas._data_br(m['data'])}"
 
 
 def montar(comum: dict, eventos: list[dict], hoje: date, ontem: date) -> tuple[str, str]:
@@ -76,10 +92,12 @@ def montar(comum: dict, eventos: list[dict], hoje: date, ontem: date) -> tuple[s
     manch_txt = [f"- {m['title']} ({m['source']})" for m in manch] if manch else [f"Manchetes: {INDISPONIVEL}"]
     alert_txt = [f"- {e['mensagem']}" for e in eventos] or ["Nenhum alerta disparou no último pregão."]
 
+    reais = [texto_acucar_reais(comum["acucar_reais"])] if comum.get("acucar_reais") else []
     linhas = (
         [f"Briefing do mercado, {hoje.strftime('%d/%m/%Y')}", "",
          _linha_mercado("Açúcar (SB=F)", comum["acucar"]),
          _linha_mercado("Dólar (USDBRL=X)", comum["dolar"]),
+         *reais,
          focus_txt, "", "Manchetes:", *manch_txt, "",
          f"Alertas de {ontem.strftime('%d/%m/%Y')}:", *alert_txt, "",
          "Faixa de possibilidades e notícias não são recomendação de operação."]
@@ -93,13 +111,27 @@ def montar(comum: dict, eventos: list[dict], hoje: date, ontem: date) -> tuple[s
         f"<h2>Briefing do mercado, {hoje.strftime('%d/%m/%Y')}</h2>"
         f"<p>{html.escape(_linha_mercado('Açúcar (SB=F)', comum['acucar']))}<br>"
         f"{html.escape(_linha_mercado('Dólar (USDBRL=X)', comum['dolar']))}<br>"
-        f"{html.escape(focus_txt)}</p>"
+        + "".join(f"{html.escape(t)}<br>" for t in reais)
+        + f"{html.escape(focus_txt)}</p>"
         f"<h3>Manchetes</h3><ul>{''.join(li(m['title'] + ' (' + m['source'] + ')') for m in manch) if manch else li('Manchetes: ' + INDISPONIVEL)}</ul>"
         f"<h3>Alertas de {ontem.strftime('%d/%m/%Y')}</h3><ul>"
         f"{''.join(li(e['mensagem']) for e in eventos) or li('Nenhum alerta disparou no último pregão.')}</ul>"
         "<p><small>Faixa de possibilidades e notícias não são recomendação de operação.</small></p>"
     )
     return texto, html_corpo
+
+
+def reservar(db, tabela: str, chave: str, valor, coluna: str, dia: str) -> bool:
+    """Marca o dia num update só, antes de enviar. False se outra rodada já marcou: ela é quem envia."""
+    return bool(
+        db.table(tabela).update({coluna: dia}).eq(chave, valor)
+        .or_(f"{coluna}.is.null,{coluna}.neq.{dia}").execute().data
+    )
+
+
+def liberar(db, tabela: str, chave: str, valor, coluna: str, dia: str, anterior) -> None:
+    """Desfaz a reserva quando o envio falha, para a próxima rodada tentar de novo."""
+    db.table(tabela).update({coluna: anterior}).eq(chave, valor).eq(coluna, dia).execute()
 
 
 def enviar_briefings(agora: datetime | None = None, pausa: float = PAUSA_ENVIO) -> dict:
@@ -114,7 +146,7 @@ def enviar_briefings(agora: datetime | None = None, pausa: float = PAUSA_ENVIO) 
     prefs = db.table("preferencias_usuario").select("*").execute().data or []
     # Idempotente por canal: quem já recebeu hoje não recebe de novo (retry do cron ou disparo manual).
     envios = [
-        (p["user_id"], canal) for p in prefs for canal, ultimo in CANAIS.items()
+        (p["user_id"], canal, p.get(ultimo)) for p in prefs for canal, ultimo in CANAIS.items()
         if p.get(canal) and p.get(ultimo) != hoje.isoformat()
     ]
     # Um envio por pessoa e canal: quem quer os dois conta duas vezes.
@@ -129,7 +161,7 @@ def enviar_briefings(agora: datetime | None = None, pausa: float = PAUSA_ENVIO) 
         import telegram_grupos  # tardio: telegram_grupos importa este módulo
         resumo["grupos"] = telegram_grupos.enviar_briefings(db, grupos, comum, hoje, ontem)
     emails: dict = {}
-    for uid, canal in envios:
+    for uid, canal, anterior in envios:
         telegram = canal == "briefing_telegram"
         try:
             destino = alertas._chat_telegram(db, uid) if telegram else alertas._email_do_usuario(db, emails, uid)
@@ -141,11 +173,17 @@ def enviar_briefings(agora: datetime | None = None, pausa: float = PAUSA_ENVIO) 
                 .eq("dia", ontem.isoformat()).execute().data or []
             )
             texto, corpo = montar(comum, eventos, hoje, ontem)
-            if telegram:
-                telegram_bot.enviar_mensagem(destino, texto)
-            else:
-                alertas.enviar_email(destino, f"Briefing do mercado, {hoje.strftime('%d/%m/%Y')}", texto, corpo)
-            db.table("preferencias_usuario").update({CANAIS[canal]: hoje.isoformat()}).eq("user_id", uid).execute()
+            dia, coluna = hoje.isoformat(), CANAIS[canal]
+            if not reservar(db, "preferencias_usuario", "user_id", uid, coluna, dia):
+                continue  # outra rodada já enviou ou está enviando
+            try:
+                if telegram:
+                    telegram_bot.enviar_mensagem(destino, texto)
+                else:
+                    alertas.enviar_email(destino, f"Briefing do mercado, {hoje.strftime('%d/%m/%Y')}", texto, corpo)
+            except Exception:
+                liberar(db, "preferencias_usuario", "user_id", uid, coluna, dia, anterior)
+                raise
             resumo["enviados"] += 1
         except Exception as exc:
             if telegram:  # sem traceback: a URL da Bot API leva o token nos logs

@@ -6,9 +6,10 @@ import { NewsFeed } from "@/components/dashboard/NewsFeed";
 import { FocusWidget } from "@/components/dashboard/FocusWidget";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { ErrorState } from "@/components/ui/feedback";
-import { CartaoAlertas, CartaoAnalises, CartaoFaixaDolar, CartaoPosicoes, RodapeMercado } from "@/components/painel/Cartoes";
+import { CartaoAlertas, CartaoAnalises, CartaoFaixaDolar, CartaoPosicoes, LinhaAcucarReais, RodapeMercado } from "@/components/painel/Cartoes";
+import { ComeceAqui } from "@/components/painel/ComeceAqui";
 import { getFocus, getPainelHoje, getPrecos } from "@/lib/dados-servidor";
-import { ordenar, variacoes } from "@/lib/painel";
+import { ordenar, passosComeceAqui, variacoes } from "@/lib/painel";
 import type { Secao } from "@/lib/types/api";
 
 const MSG_PAINEL = "Não foi possível carregar o painel agora. Tente novamente em alguns minutos.";
@@ -38,6 +39,13 @@ export default async function DashboardPage() {
   const p = painel.ok ? painel.dados : null;
   const varSugar = sugar.ok ? variacoes(sugar.dados) : null;
   const varFx = fx.ok ? variacoes(fx.dados) : null;
+  const comeceAqui = p?.telegram.dados && p.alertas.dados && p.posicoes.dados
+    ? passosComeceAqui({
+        telegramVinculado: p.telegram.dados.vinculado,
+        alertasAtivos: p.alertas.dados.ativos,
+        posicoes: p.posicoes.dados.reduce((n, u) => n + u.n_posicoes, 0),
+      })
+    : null;
 
   const cartoes = ordenar([
     { id: "alertas" as const, node: <CartaoAlertas s={secao(p?.alertas)} /> },
@@ -48,6 +56,7 @@ export default async function DashboardPage() {
         <div className="grid gap-4 md:grid-cols-2">
           <div>
             {sugar.ok ? <PriceCard label="Açúcar NY nº 11" exchange="ICE Futures · SB=F" tipo="cents" rows={sugar.dados} /> : <ErrorState mensagem="Não foi possível carregar a cotação do açúcar." />}
+            <LinhaAcucarReais s={p?.acucar_reais} />
             <RodapeMercado semana={varSugar?.semana ?? null} />
           </div>
           <div>
@@ -82,6 +91,7 @@ export default async function DashboardPage() {
   return (
     <div>
       <PageHeader titulo="Hoje" descricao="O que mudou desde o último dia útil e o que olhar agora." />
+      {comeceAqui && <ComeceAqui passos={comeceAqui} />}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
         {cartoes.map((c) => (
           <div key={c.id} className={c.id === "mercado" ? "md:col-span-2 xl:col-span-3" : undefined}>

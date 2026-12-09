@@ -560,3 +560,38 @@ def test_briefing_diario_nos_grupos_uma_vez_por_dia(grupo, monkeypatch):
     assert not any(SIGILO.search(t) for t in textos.values())
     enviados.clear()
     assert "grupos" not in briefing.enviar_briefings(agora, pausa=0) and enviados == []
+
+
+def test_briefing_nos_grupos_rodadas_simultaneas_enviam_uma_vez(grupo, monkeypatch):
+    _mercado_fixo(monkeypatch)
+    enviados = []
+    monkeypatch.setattr(telegram_bot, "enviar_mensagem", lambda chat, texto, **_: enviados.append(chat))
+    agora = AGORA.replace(year=2026, month=12, day=8)
+    original, outra = tc._texto_briefing, []
+
+    def texto(*args):
+        if not outra:  # a outra rodada roda inteira depois desta ler os grupos e antes de reservar
+            outra.append(None)
+            outra[0] = briefing.enviar_briefings(agora, pausa=0)
+        return original(*args)
+
+    monkeypatch.setattr(tc, "_texto_briefing", texto)
+    assert briefing.enviar_briefings(agora, pausa=0)["grupos"] == {"enviados": 0, "erros": 0}
+    assert outra[0]["grupos"] == {"enviados": 2, "erros": 0} and sorted(enviados) == sorted([G, G2])
+
+
+def test_briefing_nos_grupos_falha_libera_o_dia(grupo, monkeypatch):
+    _mercado_fixo(monkeypatch)
+    enviados = []
+
+    def enviar(chat, texto, **_):
+        if chat == G:
+            raise RuntimeError("falha")
+        enviados.append(chat)
+
+    monkeypatch.setattr(telegram_bot, "enviar_mensagem", enviar)
+    agora = AGORA.replace(year=2026, month=12, day=8)
+    assert briefing.enviar_briefings(agora, pausa=0)["grupos"] == {"enviados": 1, "erros": 1}
+    monkeypatch.setattr(telegram_bot, "enviar_mensagem", lambda chat, texto, **_: enviados.append(chat))
+    assert briefing.enviar_briefings(agora, pausa=0)["grupos"] == {"enviados": 1, "erros": 0}
+    assert enviados == [G2, G]

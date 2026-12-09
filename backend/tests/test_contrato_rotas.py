@@ -16,6 +16,7 @@ from limiter import limiter
 
 CONTRATO = [
     ('GET', '/api/admin/config', ('request', 'user'), ('require_admin',), None, '20 per 1 minute'),
+    ('POST', '/api/admin/convites', ('request', 'body', '_'), ('require_admin',), None, '10 per 1 minute'),
     ('PUT', '/api/admin/config/{key}', ('request', 'key', 'body', 'user'), ('require_admin',), None, '20 per 1 minute'),
     ('POST', '/api/admin/market/backfill/{ticker}', ('request', 'ticker', 'user'), ('require_admin',), None, '5 per 1 minute'),
     ('GET', '/api/admin/suggestions', ('request', 'user', 'status', 'limit', 'offset'), ('require_admin',), None, '20 per 1 minute'),
@@ -27,6 +28,7 @@ CONTRATO = [
     ('DELETE', '/api/admin/usinas/{usina_id}/usuarios/{user_id_target}', ('request', 'usina_id', 'user_id_target', '_'), ('require_admin',), None, '10 per 1 minute'),
     ('POST', '/api/admin/usinas/{usina_id}/usuarios/{user_id_target}', ('request', 'usina_id', 'user_id_target', '_'), ('require_admin',), None, '10 per 1 minute'),
     ('GET', '/api/admin/usuarios', ('request', '_'), ('require_admin',), None, '10 per 1 minute'),
+    ('GET', '/api/admin/uso', ('request', '_'), ('require_admin',), None, '10 per 1 minute'),
     ('GET', '/api/alertas', ('user',), ('get_current_user',), None, None),
     ('POST', '/api/alertas', ('request', 'body', 'user'), ('get_current_user',), 201, '30 per 1 minute'),
     ('GET', '/api/alertas/eventos', ('user', 'rule_id'), ('get_current_user',), None, None),
@@ -57,6 +59,7 @@ CONTRATO = [
     ('POST', '/api/jobs/alertas', ('tipos',), ('require_job_secret',), None, None),
     ('POST', '/api/jobs/aquecer-cache', (), ('require_job_secret',), None, None),
     ('POST', '/api/jobs/briefing', (), ('require_job_secret',), None, None),
+    ('POST', '/api/jobs/fechamento', (), ('require_job_secret',), None, None),
     ('POST', '/api/jobs/resumo-semanal', (), ('require_job_secret',), None, None),
     ('POST', '/api/jump-diffusion', ('request', 'body', 'user'), ('get_current_user',), None, '15 per 1 minute'),
     ('GET', '/api/market/analysis', ('request', 'ticker', 'start', 'end', 'user', 'indicators', 'rsi_period', 'bb_window', 'bb_std', 'macd_fast', 'macd_slow', 'macd_signal', 'stoch_k', 'stoch_d', 'cci_period', 'sma_periods', 'ema_periods'), ('get_current_user',), None, '20 per 1 minute'),

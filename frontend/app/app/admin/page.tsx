@@ -3,6 +3,7 @@ import { createServerSupabaseClient } from '@/lib/supabase/server'
 import { SuggestionQueue } from '@/components/admin/SuggestionQueue'
 import { AdminConfig } from '@/components/admin/AdminConfig'
 import { AtrUsinasAdmin } from '@/components/admin/AtrUsinasAdmin'
+import { UsoAdmin } from '@/components/admin/UsoAdmin'
 import { PageHeader } from '@/components/layout/PageHeader'
 
 export default async function AdminPage() {
@@ -27,6 +28,7 @@ export default async function AdminPage() {
       <SuggestionQueue />
       <AdminConfig />
       <AtrUsinasAdmin />
+      <UsoAdmin />
     </div>
   )
 }
