@@ -129,6 +129,7 @@ def test_cotacao_em_formato_brasileiro(bot, monkeypatch, texto):
     assert bot.dizer(texto).split("\n") == [
         "Açúcar: 19,50 ¢/lb (+1,23%) em 18/11/2026",
         "Dólar: R$ 5,8125 (-0,50%) em 18/11/2026",
+        "Açúcar em reais: R$ 2.598,75/t (R$ 129,94/saca)",
         "Petróleo WTI: indisponível no momento",
     ]
 

@@ -88,6 +88,12 @@ export interface PainelPosicao {
   motivo: string | null;
 }
 
+export interface PainelAcucarReais {
+  t: number;
+  saca: number;
+  data: string;
+}
+
 export interface PainelAnalise {
   id: string;
   ferramenta: string;
@@ -106,4 +112,5 @@ export interface PainelHoje {
   posicoes: Secao<PainelPosicao[]>;
   analises: Secao<PainelAnalise[]>;
   telegram: Secao<PainelTelegram>;
+  acucar_reais: Secao<PainelAcucarReais>;
 }

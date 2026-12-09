@@ -4,7 +4,14 @@ import type { ReactNode } from "react";
 import { EmptyState, ErrorState } from "@/components/ui/feedback";
 import { formatBRL, formatDataHora, formatDate, formatPercent } from "@/lib/format";
 import { leituraCambio, leituraPosicaoPolitica } from "@/lib/leitura";
-import type { PainelAlertas, PainelAnalise, PainelFaixaDolar, PainelPosicao, Secao } from "@/lib/types/api";
+import { textoAcucarReais } from "@/lib/painel";
+import type { PainelAcucarReais, PainelAlertas, PainelAnalise, PainelFaixaDolar, PainelPosicao, Secao } from "@/lib/types/api";
+
+/** Linha do açúcar em reais, embaixo da cotação. Sem dado, só avisa (não derruba a tela). */
+export function LinhaAcucarReais({ s }: { s: Secao<PainelAcucarReais> | undefined }) {
+  if (!s?.dados) return <p className="mt-2 text-xs text-muted-foreground">Em reais: indisponível no momento.</p>;
+  return <p className="mt-2 text-[13px]">{textoAcucarReais(s.dados)}</p>;
+}
 
 export function Cartao({ titulo, href, rotulo, children }: { titulo: string; href: string; rotulo: string; children: ReactNode }) {
   return (

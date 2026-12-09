@@ -1,5 +1,6 @@
 // Painel "Hoje": ordem de urgência dos cartões e variações do mercado (painel-hoje PNL-13, PNL-15).
-import type { PriceRow } from "@/lib/types/api";
+import { formatBRL } from "@/lib/format";
+import type { PainelAcucarReais, PriceRow } from "@/lib/types/api";
 
 /** Do mais urgente ao menos urgente. Mudar esta ordem muda a tela; o teste em painel.test.ts a fixa. */
 export const URGENCIA = ["alertas", "posicoes", "mercado", "faixa_dolar", "focus", "analises", "noticias"] as const;
@@ -26,6 +27,11 @@ export function passosComeceAqui(d: { telegramVinculado: boolean; alertasAtivos:
 }
 
 const DIA_MS = 24 * 60 * 60 * 1000;
+
+/** Açúcar em reais, com R$/t e R$/saca (painel-hoje). */
+export function textoAcucarReais(d: PainelAcucarReais): string {
+  return `Em reais: ${formatBRL(d.t)}/t (${formatBRL(d.saca)}/saca)`;
+}
 
 /**
  * Variação (fração, 0,012 = 1,2%) no dia e na semana. Semana = último fechamento com data
